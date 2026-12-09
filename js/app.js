@@ -7,38 +7,68 @@ import {
     getAggregatedEmployees
 } from "./storage.js";
 import { exportPrinterExcel, exportDashboardExcel } from "./exporter.js";
+import { t, setLang, applyI18n, onLangChange, formatNumber, formatDateTime } from "./i18n.js";
+import { initTheme, toggleTheme, getTheme } from "./theme.js";
 
 let currentTab = "dashboard";
 const draftInputs = { toshiba: "", lanier: "", ricoh: "" };
+const $ = id => document.getElementById(id);
 
-function setStatus(msg, type = "info") {
-    const el = document.getElementById("status");
-    const styles = {
-        error: "bg-rose-50 text-rose-700 border-rose-200",
-        success: "bg-emerald-50 text-emerald-800 border-emerald-200",
-        info: "bg-blue-50 text-blue-800 border-blue-200"
-    };
-    el.className = `mt-4 p-3 rounded-lg text-sm font-medium border block ${styles[type] || styles.info}`;
-    el.textContent = msg;
+// Dữ liệu dán từ máy in là đầu vào không tin cậy: luôn escape trước khi đưa vào innerHTML.
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
 }
+
+const CELL = {
+    muted: "text-slate-500 dark:text-slate-400",
+    placeholder: '<span class="text-xs italic text-slate-500 dark:text-slate-400">'
+};
+
+/* ---------- Trạng thái (thông báo) ---------- */
+
+// Lưu hàm tạo thông báo để dịch lại ngay khi người dùng đổi ngôn ngữ.
+let statusBuilder = null;
+let statusType = "info";
+
+function setStatus(builder, type = "info") {
+    statusBuilder = builder;
+    statusType = type;
+    renderStatus();
+}
+
+function renderStatus() {
+    const el = $("status");
+    if (!statusBuilder) {
+        el.classList.add("hidden");
+        return;
+    }
+    el.className = `mt-4 block rounded-lg border p-3 text-sm font-medium status-${statusType}`;
+    el.textContent = statusBuilder();
+}
+
+function hideStatus() {
+    statusBuilder = null;
+    renderStatus();
+}
+
+/* ---------- Trang Chủ ---------- */
 
 function renderDashboard() {
     const { list, totalsByPrinter } = getAggregatedEmployees();
     const grandTotal = totalsByPrinter.toshiba + totalsByPrinter.lanier + totalsByPrinter.ricoh;
 
-    document.getElementById("stat-grand-total").textContent = grandTotal.toLocaleString();
-    document.getElementById("stat-toshiba-total").textContent = totalsByPrinter.toshiba.toLocaleString();
-    document.getElementById("stat-lanier-total").textContent = totalsByPrinter.lanier.toLocaleString();
-    document.getElementById("stat-ricoh-total").textContent = totalsByPrinter.ricoh.toLocaleString();
-
+    $("stat-grand-total").textContent = formatNumber(grandTotal);
     for (const pid of ["toshiba", "lanier", "ricoh"]) {
+        $(`stat-${pid}-total`).textContent = formatNumber(totalsByPrinter[pid]);
         const data = readJSON(PRINTERS[pid].periodKey);
-        document.getElementById(`stat-${pid}-date`).textContent = data?.updatedAt
-            ? `Cập nhật: ${new Date(data.updatedAt).toLocaleString("vi-VN")}`
-            : "Chưa lưu dữ liệu kỳ này";
+        $(`stat-${pid}-date`).textContent = data?.updatedAt
+            ? t("stat.updated", { date: formatDateTime(data.updatedAt) })
+            : t("stat.notSaved");
     }
 
-    const keyword = (document.getElementById("searchEmployee").value || "").trim().toLowerCase();
+    const keyword = ($("searchEmployee").value || "").trim().toLowerCase();
     const filtered = keyword
         ? list.filter(e =>
             e.empId.toLowerCase().includes(keyword) ||
@@ -47,141 +77,154 @@ function renderDashboard() {
         )
         : list;
 
-    const tbody = document.getElementById("dashboardBody");
+    $("dashCount").textContent = list.length
+        ? t("dash.count", { shown: formatNumber(filtered.length), total: formatNumber(list.length) })
+        : "";
+
+    const tbody = $("dashboardBody");
     tbody.innerHTML = "";
 
     if (filtered.length === 0) {
         tbody.innerHTML = `
-            <tr>
-                <td colspan="8" class="py-10 px-4 text-center text-slate-400">
-                    ${list.length === 0
-                        ? 'Chưa có dữ liệu kỳ này. Hãy chọn từng tab máy in ở trên, dán dữ liệu và bấm "Lưu Mốc Kỳ Này".'
-                        : "Không tìm thấy nhân viên phù hợp với từ khóa tìm kiếm."}
+            <tr class="hover:bg-transparent!">
+                <td colspan="8" class="px-4 py-12 text-center ${CELL.muted}">
+                    <div class="mb-2 text-3xl" aria-hidden="true">${list.length === 0 ? "🗂️" : "🔍"}</div>
+                    ${esc(list.length === 0 ? t("dash.empty") : t("dash.noMatch"))}
                 </td>
             </tr>
         `;
         return;
     }
 
+    const fmt = val => val > 0
+        ? `<span class="font-medium text-slate-800 dark:text-slate-100">${formatNumber(val)}</span>`
+        : `<span class="text-slate-400 dark:text-slate-600">0</span>`;
+
     filtered.forEach((emp, idx) => {
         const tr = document.createElement("tr");
-        tr.className = "hover:bg-slate-50 transition-colors";
-
-        const fmt = val => val > 0
-            ? `<span class="text-slate-800 font-medium">${val.toLocaleString()}</span>`
-            : `<span class="text-slate-300">0</span>`;
 
         const totalBadge = emp.grandTotal > 0
-            ? `<span class="inline-block px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-800 font-bold">${emp.grandTotal.toLocaleString()}</span>`
-            : `<span class="text-slate-400 font-medium">0</span>`;
+            ? `<span class="inline-block rounded-md bg-blue-100 px-2.5 py-0.5 font-bold text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">${formatNumber(emp.grandTotal)}</span>`
+            : `<span class="font-medium text-slate-400 dark:text-slate-600">0</span>`;
 
         tr.innerHTML = `
-            <td class="py-3 px-4 whitespace-nowrap text-slate-500">${idx + 1}</td>
-            <td class="py-3 px-4 whitespace-nowrap font-bold text-slate-900">${emp.empId}</td>
-            <td class="py-3 px-4 whitespace-nowrap font-medium text-slate-800">${emp.empName || '<span class="text-slate-400 italic text-xs">Chưa có trong DS</span>'}</td>
-            <td class="py-3 px-4 whitespace-nowrap text-slate-600">${emp.deptName || '<span class="text-slate-400 italic text-xs">-</span>'}</td>
-            <td class="py-3 px-4 whitespace-nowrap text-right tabular-nums">${fmt(emp.toshiba)}</td>
-            <td class="py-3 px-4 whitespace-nowrap text-right tabular-nums">${fmt(emp.lanier)}</td>
-            <td class="py-3 px-4 whitespace-nowrap text-right tabular-nums">${fmt(emp.ricoh)}</td>
-            <td class="py-3 px-4 whitespace-nowrap text-right tabular-nums bg-blue-50/30">${totalBadge}</td>
+            <td class="td ${CELL.muted}">${idx + 1}</td>
+            <td class="td font-bold text-slate-900 dark:text-white">${esc(emp.empId)}</td>
+            <td class="td font-medium text-slate-800 dark:text-slate-100">${emp.empName ? esc(emp.empName) : `${CELL.placeholder}${esc(t("cell.notInList"))}</span>`}</td>
+            <td class="td text-slate-600 dark:text-slate-300">${emp.deptName ? esc(emp.deptName) : `${CELL.placeholder}-</span>`}</td>
+            <td class="td text-right tabular-nums">${fmt(emp.toshiba)}</td>
+            <td class="td text-right tabular-nums">${fmt(emp.lanier)}</td>
+            <td class="td text-right tabular-nums">${fmt(emp.ricoh)}</td>
+            <td class="td bg-blue-50/40 text-right tabular-nums dark:bg-blue-950/30">${totalBadge}</td>
         `;
         tbody.appendChild(tr);
     });
 }
 
-function parseAndPreview() {
-    if (currentTab === "dashboard") return;
-    const raw = document.getElementById("rawInput").value;
-    draftInputs[currentTab] = raw;
+/* ---------- Tab máy in ---------- */
 
-    const items = parseByPrinter(currentTab, raw);
-    const previewArea = document.getElementById("previewArea");
-
-    if (items.length === 0) {
-        previewArea.classList.add("hidden");
-        setStatus("Không đọc được dòng dữ liệu hợp lệ. Hãy kiểm tra lại định dạng bảng đã dán.", "error");
-        return;
-    }
-
-    const rows = calculatePrinterRows(currentTab, items);
-    const tbody = document.getElementById("previewBody");
+function renderPreviewTable(rows) {
+    const tbody = $("previewBody");
     tbody.innerHTML = "";
 
     for (const r of rows) {
         const tr = document.createElement("tr");
-        tr.className = "hover:bg-slate-50 transition-colors";
 
         const prevDisplay = r.prevTotal !== null
-            ? r.prevTotal.toLocaleString()
-            : `<span class="text-slate-400 italic text-xs">(Chưa có mốc)</span>`;
+            ? formatNumber(r.prevTotal)
+            : `${CELL.placeholder}${esc(t("cell.noBaseline"))}</span>`;
 
         const diffBadge = r.usedDiff > 0
-            ? `<span class="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">+${r.usedDiff.toLocaleString()}</span>`
-            : `<span class="text-slate-500 font-medium">${r.usedDiff.toLocaleString()}</span>`;
+            ? `<span class="inline-block rounded-md bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">+${formatNumber(r.usedDiff)}</span>`
+            : `<span class="font-medium ${CELL.muted}">${formatNumber(r.usedDiff)}</span>`;
 
         tr.innerHTML = `
-            <td class="py-2.5 px-4 whitespace-nowrap text-slate-500">${r.stt}</td>
-            <td class="py-2.5 px-4 whitespace-nowrap font-bold text-blue-700">${r.empId}</td>
-            <td class="py-2.5 px-4 whitespace-nowrap font-medium text-slate-900">${r.empName || '<span class="text-slate-400 italic text-xs">Chưa có trong DS</span>'}</td>
-            <td class="py-2.5 px-4 whitespace-nowrap text-slate-600">${r.deptName || '<span class="text-slate-400 italic text-xs">-</span>'}</td>
-            <td class="py-2.5 px-4 whitespace-nowrap text-right tabular-nums font-bold text-slate-900">${r.totalCounter.toLocaleString()}</td>
-            <td class="py-2.5 px-4 whitespace-nowrap text-right tabular-nums">${prevDisplay}</td>
-            <td class="py-2.5 px-4 whitespace-nowrap text-right tabular-nums">${diffBadge}</td>
+            <td class="td ${CELL.muted}">${r.stt}</td>
+            <td class="td font-bold text-blue-700 dark:text-blue-300">${esc(r.empId)}</td>
+            <td class="td font-medium text-slate-900 dark:text-slate-100">${r.empName ? esc(r.empName) : `${CELL.placeholder}${esc(t("cell.notInList"))}</span>`}</td>
+            <td class="td text-slate-600 dark:text-slate-300">${r.deptName ? esc(r.deptName) : `${CELL.placeholder}-</span>`}</td>
+            <td class="td text-right font-bold tabular-nums text-slate-900 dark:text-white">${formatNumber(r.totalCounter)}</td>
+            <td class="td text-right tabular-nums">${prevDisplay}</td>
+            <td class="td text-right tabular-nums">${diffBadge}</td>
         `;
         tbody.appendChild(tr);
     }
+}
 
+function parseAndPreview() {
+    if (currentTab === "dashboard") return;
+    const raw = $("rawInput").value;
+    draftInputs[currentTab] = raw;
+
+    const items = parseByPrinter(currentTab, raw);
+    const previewArea = $("previewArea");
+
+    if (items.length === 0) {
+        previewArea.classList.add("hidden");
+        setStatus(() => t("status.parseFail"), "error");
+        return;
+    }
+
+    renderPreviewTable(calculatePrinterRows(currentTab, items));
     previewArea.classList.remove("hidden");
-    const baseline = readJSON(PRINTERS[currentTab].baselineKey);
-    const infoBase = baseline?.updatedAt
-        ? `Đang đối chiếu với mốc lưu ngày ${new Date(baseline.updatedAt).toLocaleString("vi-VN")}.`
-        : "Chưa có mốc kỳ trước — bấm nút xanh để lưu mốc lần đầu.";
-    setStatus(`Đã nhận diện ${items.length} nhân viên/bộ phận. ${infoBase}`, "info");
+
+    const printerId = currentTab;
+    setStatus(() => {
+        const baseline = readJSON(PRINTERS[printerId].baselineKey);
+        const infoBase = baseline?.updatedAt
+            ? t("status.baselineOn", { date: formatDateTime(baseline.updatedAt) })
+            : t("status.baselineOff");
+        return `${t("status.recognized", { n: items.length })} ${infoBase}`;
+    }, "info");
+}
+
+function renderPrinterHeader(printerId) {
+    const cfg = PRINTERS[printerId];
+    $("printerTitle").textContent = t(`printer.${printerId}.name`);
+
+    const badgeEl = $("printerBadge");
+    badgeEl.textContent = t(`printer.${printerId}.badge`);
+    badgeEl.className = `rounded-full px-2.5 py-0.5 text-xs font-semibold ${cfg.badgeClass}`;
+
+    $("printerDesc").textContent = t(`printer.${printerId}.desc`);
+    $("printerFormatHint").textContent = t(`printer.${printerId}.hint`);
+    renderLastSaved(printerId);
+}
+
+function renderLastSaved(printerId) {
+    const baseline = readJSON(PRINTERS[printerId].baselineKey);
+    $("printerLastSaved").textContent = baseline?.updatedAt
+        ? formatDateTime(baseline.updatedAt)
+        : t("printer.never");
 }
 
 function setupPrinterView(printerId) {
-    const cfg = PRINTERS[printerId];
-    document.getElementById("printerTitle").textContent = cfg.name;
+    renderPrinterHeader(printerId);
 
-    const badgeEl = document.getElementById("printerBadge");
-    badgeEl.textContent = cfg.badge;
-    badgeEl.className = `px-2.5 py-0.5 text-xs font-semibold rounded-full ${cfg.badgeClass}`;
-
-    document.getElementById("printerDesc").textContent = cfg.desc;
-    document.getElementById("printerFormatHint").textContent = cfg.hint;
-
-    const baseline = readJSON(cfg.baselineKey);
-    document.getElementById("printerLastSaved").textContent = baseline?.updatedAt
-        ? new Date(baseline.updatedAt).toLocaleString("vi-VN")
-        : "Chưa có mốc lưu";
-
-    const inputEl = document.getElementById("rawInput");
+    const inputEl = $("rawInput");
     inputEl.value = draftInputs[printerId] || "";
-    document.getElementById("status").classList.add("hidden");
+    hideStatus();
 
     if (inputEl.value.trim()) {
         parseAndPreview();
     } else {
-        document.getElementById("previewArea").classList.add("hidden");
+        $("previewArea").classList.add("hidden");
     }
 }
 
 function switchTab(tabId) {
     if (currentTab !== "dashboard") {
-        draftInputs[currentTab] = document.getElementById("rawInput").value;
+        draftInputs[currentTab] = $("rawInput").value;
     }
 
     currentTab = tabId;
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
-        const active = btn.dataset.tab === tabId;
-        btn.className = active
-            ? "tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-blue-700 shadow-xs"
-            : "tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900";
+        btn.setAttribute("aria-selected", String(btn.dataset.tab === tabId));
     });
 
-    const dashboardView = document.getElementById("view-dashboard");
-    const printerView = document.getElementById("view-printer");
+    const dashboardView = $("view-dashboard");
+    const printerView = $("view-printer");
 
     if (tabId === "dashboard") {
         dashboardView.classList.remove("hidden");
@@ -190,65 +233,117 @@ function switchTab(tabId) {
     } else {
         dashboardView.classList.add("hidden");
         printerView.classList.remove("hidden");
+        printerView.setAttribute("aria-labelledby", `tab-${tabId}`);
         setupPrinterView(tabId);
     }
 }
+
+/* ---------- Ngôn ngữ & giao diện ---------- */
+
+function updateThemeToggleLabel() {
+    const btn = $("themeToggle");
+    const label = getTheme() === "dark" ? t("toolbar.themeToLight") : t("toolbar.themeToDark");
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+}
+
+// Vẽ lại mọi nội dung sinh bằng JS sau khi đổi ngôn ngữ (không đụng tới dữ liệu đang dán).
+function refreshDynamicText() {
+    updateThemeToggleLabel();
+    renderDashboard();
+
+    if (currentTab !== "dashboard") {
+        renderPrinterHeader(currentTab);
+        if (!$("previewArea").classList.contains("hidden")) {
+            const items = parseByPrinter(currentTab, $("rawInput").value);
+            if (items.length) renderPreviewTable(calculatePrinterRows(currentTab, items));
+        }
+        renderStatus();
+    }
+}
+
+/* ---------- Sự kiện ---------- */
 
 function bindEvents() {
     document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    document.getElementById("searchEmployee").addEventListener("input", renderDashboard);
-    document.getElementById("exportDashboardBtn").addEventListener("click", () => {
+    // Phím mũi tên trái/phải để chuyển tab (đúng chuẩn WAI-ARIA tabs).
+    $("navTabs").addEventListener("keydown", e => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        const tabs = [...document.querySelectorAll(".tab-btn")];
+        const idx = tabs.findIndex(b => b.dataset.tab === currentTab);
+        const next = tabs[(idx + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+        switchTab(next.dataset.tab);
+        next.focus();
+        e.preventDefault();
+    });
+
+    document.querySelectorAll("[data-lang-btn]").forEach(btn => {
+        btn.addEventListener("click", () => setLang(btn.dataset.langBtn));
+    });
+    $("themeToggle").addEventListener("click", () => {
+        toggleTheme();
+        updateThemeToggleLabel();
+    });
+    onLangChange(refreshDynamicText);
+
+    $("searchEmployee").addEventListener("input", renderDashboard);
+    $("exportDashboardBtn").addEventListener("click", () => {
         const { list } = getAggregatedEmployees();
         if (list.length === 0) {
-            alert("Chưa có dữ liệu tổng hợp nào để xuất Excel.");
+            alert(t("dash.exportEmpty"));
             return;
         }
         exportDashboardExcel(list);
     });
 
-    document.getElementById("previewBtn").addEventListener("click", parseAndPreview);
+    $("previewBtn").addEventListener("click", parseAndPreview);
 
-    document.getElementById("saveCycleBtn").addEventListener("click", () => {
+    $("saveCycleBtn").addEventListener("click", () => {
         if (currentTab === "dashboard") return;
-        const items = parseByPrinter(currentTab, document.getElementById("rawInput").value);
+        const items = parseByPrinter(currentTab, $("rawInput").value);
         if (items.length === 0) {
-            setStatus("Chưa có dữ liệu hợp lệ để lưu.", "error");
+            setStatus(() => t("status.saveEmpty"), "error");
             return;
         }
         const rows = calculatePrinterRows(currentTab, items);
-        const nowIso = savePrinterCycle(currentTab, items, rows);
-        document.getElementById("printerLastSaved").textContent = new Date(nowIso).toLocaleString("vi-VN");
+        savePrinterCycle(currentTab, items, rows);
+        renderLastSaved(currentTab);
         parseAndPreview();
-        setStatus(`Đã lưu mốc mới (${items.length} dòng) và đồng bộ số counter dùng thêm lên Trang Chủ!`, "success");
+        setStatus(() => t("status.saved", { n: items.length }), "success");
     });
 
-    document.getElementById("exportPrinterBtn").addEventListener("click", () => {
+    $("exportPrinterBtn").addEventListener("click", () => {
         if (currentTab === "dashboard") return;
-        const items = parseByPrinter(currentTab, document.getElementById("rawInput").value);
+        const items = parseByPrinter(currentTab, $("rawInput").value);
         if (items.length === 0) {
-            setStatus("Chưa có dữ liệu hợp lệ để xuất Excel.", "error");
+            setStatus(() => t("status.exportEmpty"), "error");
             return;
         }
         exportPrinterExcel(currentTab, calculatePrinterRows(currentTab, items));
     });
 
-    document.getElementById("clearBaselineBtn").addEventListener("click", () => {
+    $("clearBaselineBtn").addEventListener("click", () => {
         if (currentTab === "dashboard") return;
-        clearPrinterData(currentTab);
-        document.getElementById("printerLastSaved").textContent = "Chưa có mốc lưu";
-        setStatus(`Đã xóa mốc lưu trữ và dữ liệu kỳ này của ${PRINTERS[currentTab].name}.`, "info");
-        if (document.getElementById("rawInput").value.trim()) {
+        const printerId = currentTab;
+        clearPrinterData(printerId);
+        renderLastSaved(printerId);
+        if ($("rawInput").value.trim()) {
             parseAndPreview();
         }
+        setStatus(() => t("status.cleared", { name: t(`printer.${printerId}.name`) }), "info");
     });
 
-    document.getElementById("rawInput").addEventListener("paste", () => {
+    $("rawInput").addEventListener("paste", () => {
         setTimeout(parseAndPreview, 50);
     });
 }
 
+initTheme();
+applyI18n();
+updateThemeToggleLabel();
 bindEvents();
 renderDashboard();
+document.documentElement.classList.remove("i18n-pending");
