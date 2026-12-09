@@ -1,1 +1,174 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Quản Lý Counter Máy In Tổng Hợp</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col">
 
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-2xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-4 gap-4">
+                <div>
+                    <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2">
+                        <span class="w-2.5 h-6 bg-blue-600 rounded-full inline-block"></span>
+                        Quản Lý Counter Máy In Tập Trung
+                    </h1>
+                    <p class="text-xs text-slate-500 mt-0.5">Theo dõi & tổng hợp Total Counter nhân viên qua các phòng ban</p>
+                </div>
+
+                <nav class="flex flex-wrap gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200/80" id="navTabs">
+                    <button data-tab="dashboard" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-blue-700 shadow-xs">
+                        📊 Trang Chủ (Tổng Hợp)
+                    </button>
+                    <button data-tab="toshiba" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">
+                        🖨️ P. Quản Lý (Toshiba Màu)
+                    </button>
+                    <button data-tab="lanier" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">
+                        🏭 P. QLSX (Lanier Đen Trắng)
+                    </button>
+                    <button data-tab="ricoh" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">
+                        ⚙️ P. Kỹ Thuật (Ricoh/Nicoh)
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- Trang Chủ -->
+        <section id="view-dashboard" class="space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tổng Dùng Thêm Toàn Công Ty</div>
+                    <div id="stat-grand-total" class="text-2xl font-extrabold text-blue-600 mt-2 tabular-nums">0</div>
+                    <div class="text-xs text-slate-500 mt-1">Tổng counter phát sinh kỳ này</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">P. Quản Lý (Toshiba Màu)</div>
+                    <div id="stat-toshiba-total" class="text-2xl font-bold text-slate-800 mt-2 tabular-nums">0</div>
+                    <div id="stat-toshiba-date" class="text-xs text-slate-400 mt-1">Chưa có dữ liệu</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">P. QLSX (Lanier Đen Trắng)</div>
+                    <div id="stat-lanier-total" class="text-2xl font-bold text-slate-800 mt-2 tabular-nums">0</div>
+                    <div id="stat-lanier-date" class="text-xs text-slate-400 mt-1">Chưa có dữ liệu</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">P. Kỹ Thuật (Ricoh/Nicoh)</div>
+                    <div id="stat-ricoh-total" class="text-2xl font-bold text-slate-800 mt-2 tabular-nums">0</div>
+                    <div id="stat-ricoh-date" class="text-xs text-slate-400 mt-1">Chưa có dữ liệu</div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Bảng Thống Kê Counter Theo Từng Nhân Viên (Kỳ Này)</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Khi xuất Excel sẽ tự động bổ sung <strong>Tên nhân viên</strong>, <strong>Phòng ban</strong> và sắp xếp tăng dần theo <strong>Mã nhân viên</strong>.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <input
+                            type="text"
+                            id="searchEmployee"
+                            placeholder="Tìm mã NV, tên hoặc phòng ban..."
+                            class="px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white"
+                        >
+                        <button id="exportDashboardBtn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg shadow-xs transition cursor-pointer whitespace-nowrap">
+                            📥 Xuất Excel Tổng Hợp
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto max-h-[540px]">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead class="bg-slate-50 text-slate-600 uppercase text-xs font-semibold sticky top-0 z-10 shadow-[0_1px_0_0_#e2e8f0]">
+                            <tr>
+                                <th class="py-3.5 px-4 whitespace-nowrap">STT</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap">Mã NV</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap">Tên Nhân Viên</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap">Phòng Ban</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap text-right">Toshiba</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap text-right">Lanier</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap text-right">Ricoh</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap text-right text-blue-700 bg-blue-50/50">Tổng Dùng Thêm</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboardBody" class="divide-y divide-slate-200 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab Máy In -->
+        <section id="view-printer" class="hidden">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <h2 id="printerTitle" class="text-xl font-bold text-slate-900">Tên Máy In</h2>
+                            <span id="printerBadge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">Loại máy</span>
+                        </div>
+                        <p id="printerDesc" class="text-slate-500 text-sm mt-1.5"></p>
+                    </div>
+                    <div class="text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200/80">
+                        Mốc lưu gần nhất: <span id="printerLastSaved" class="font-semibold text-slate-800">Chưa có</span>
+                    </div>
+                </div>
+
+                <div class="mb-4 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600">
+                    <span class="font-semibold text-slate-700">Định dạng cột nhận diện tự động:</span>
+                    <span id="printerFormatHint" class="font-mono text-slate-600 ml-1"></span>
+                </div>
+
+                <textarea
+                    id="rawInput"
+                    placeholder="Dán toàn bộ bảng dữ liệu copy từ trang quản trị máy in vào đây (Ctrl + V)..."
+                    class="w-full h-52 p-3.5 font-mono text-xs md:text-sm bg-slate-50/50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white transition resize-y"
+                ></textarea>
+
+                <div class="mt-4 flex flex-wrap gap-2.5 items-center">
+                    <button id="previewBtn" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold rounded-lg shadow-xs transition cursor-pointer">
+                        1. Xem Trước Dữ Liệu Mới
+                    </button>
+                    <button id="saveCycleBtn" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-semibold rounded-lg shadow-xs transition cursor-pointer">
+                        2. Lưu Mốc Kỳ Này & Cập Nhật Trang Chủ
+                    </button>
+                    <button id="exportPrinterBtn" class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 active:bg-slate-400 text-slate-800 text-sm font-semibold rounded-lg transition cursor-pointer">
+                        Xuất Excel Riêng Máy Này
+                    </button>
+                    <button id="clearBaselineBtn" class="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold rounded-lg transition cursor-pointer md:ml-auto">
+                        Xóa Mốc Máy Này
+                    </button>
+                </div>
+
+                <div id="status" class="hidden mt-4 p-3 rounded-lg text-sm font-medium border"></div>
+
+                <div id="previewArea" class="hidden mt-6 overflow-x-auto max-h-[440px] border border-slate-200 rounded-xl shadow-2xs">
+                    <table class="w-full text-left border-collapse text-xs md:text-sm">
+                        <thead class="bg-slate-50 text-slate-700 uppercase text-xs font-semibold sticky top-0 z-10 shadow-[0_1px_0_0_#e2e8f0]">
+                            <tr>
+                                <th class="py-3 px-4 whitespace-nowrap">STT</th>
+                                <th class="py-3 px-4 whitespace-nowrap">Mã NV</th>
+                                <th class="py-3 px-4 whitespace-nowrap">Tên Nhân Viên</th>
+                                <th class="py-3 px-4 whitespace-nowrap">Phòng Ban</th>
+                                <th class="py-3 px-4 whitespace-nowrap text-right">Total Counter Mới</th>
+                                <th class="py-3 px-4 whitespace-nowrap text-right">Mốc Kỳ Trước</th>
+                                <th class="py-3 px-4 whitespace-nowrap text-right text-blue-700">Dùng Thêm (Kỳ Này)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="previewBody" class="divide-y divide-slate-200 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script type="module" src="./js/app.js"></script>
+</body>
+</html>
