@@ -17,6 +17,7 @@ export const EMPLOYEE_DIRECTORY = {
     "J00249": { name: "ĐÀO THỊ THU TRANG", dept: "Phòng quản lý 管理部" },
     "J00327": { name: "VŨ NGỌC NGỮ", dept: "Phòng Kỹ Thuật SX 製造工程部" },
     "J00362": { name: "VŨ KHÁNH LINH", dept: "Phòng QL chất lượng 品保部" },
+    "J00302": { name: "NGUYỄN VĂN THUẬN", dept: "Phòng Sản xuất 1 製造一部" },
     "J00453": { name: "NGUYỄN THỊ QUẾ CHI", dept: "Phòng Sản xuất 1 製造一部" },
     "J00458": { name: "ĐỖ VĂN TIẾN", dept: "Phòng QL chất lượng 品保部" },
     "J00467": { name: "VÕ THỊ NGỌC DIỆP", dept: "Phòng  Kinh doanh 業務部" },
