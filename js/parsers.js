@@ -1,33 +1,22 @@
+// Tên, nhãn, mô tả, gợi ý cột nằm trong js/i18n.js (khóa printer.<id>.name|badge|desc|hint).
 export const PRINTERS = {
     toshiba: {
         id: "toshiba",
-        name: "Máy In Phòng Quản Lý (Toshiba)",
-        badge: "Máy In Màu • Toshiba TopAccess",
-        badgeClass: "bg-purple-100 text-purple-800",
-        desc: "Dán bảng Counter từ Toshiba TopAccess. Hệ thống lấy cột Total Printing làm Total Counter.",
-        hint: "Number | Department Name | Dept Code | Total Printing (Lấy cột này) | Total Scanning | ...",
+        badgeClass: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200",
         baselineKey: "counter_baseline_toshiba_v2",
         periodKey: "counter_period_usage_toshiba_v2",
         parserType: "toshiba"
     },
     lanier: {
         id: "lanier",
-        name: "Máy In Phòng Quản Lý Sản Xuất (Lanier)",
-        badge: "Trắng Đen • Lanier",
-        badgeClass: "bg-slate-200 text-slate-800",
-        desc: "Dán bảng Counter từ máy Lanier. Tự động bỏ qua 2 dòng tiêu đề con và lấy cột Total Prints (B & W).",
-        hint: "User | Name | Total Prints [B & W] (Lấy cột này) | Copier | Printer | Scanner | Fax",
+        badgeClass: "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100",
         baselineKey: "counter_baseline_lanier_v2",
         periodKey: "counter_period_usage_lanier_v2",
         parserType: "ricoh_lanier"
     },
     ricoh: {
         id: "ricoh",
-        name: "Máy In Phòng Kỹ Thuật (Ricoh / Nicoh)",
-        badge: "Trắng Đen • Ricoh / Nicoh",
-        badgeClass: "bg-amber-100 text-amber-800",
-        desc: "Dán bảng Counter từ máy Ricoh/Nicoh. Tự động lấy cột Total Prints (B & W) và chuẩn hóa mã nhân viên.",
-        hint: "User | Name | Total Prints [B & W] (Lấy cột này) | Copier | Printer | Scanner | Fax",
+        badgeClass: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
         baselineKey: "counter_baseline_ricoh_v2",
         periodKey: "counter_period_usage_ricoh_v2",
         parserType: "ricoh_lanier"
