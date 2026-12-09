@@ -1,4 +1,5 @@
 import { getEmployeeInfo } from "../data/employees.js";
+import { t } from "./i18n.js";
 
 function getDateStamp() {
     return new Date().toISOString().slice(0, 10);
@@ -19,17 +20,17 @@ export function exportPrinterExcel(printerId, calculatedRows) {
     const excelRows = sorted.map((r, idx) => {
         const info = getEmployeeInfo(r.empId);
         return {
-            "STT": idx + 1,
-            "Mã Nhân Viên": r.empId,
-            "Tên Nhân Viên": info.name || r.rawName,
-            "Phòng Ban": info.dept,
-            "Total Counter Mới": r.totalCounter,
-            "Mốc Kỳ Trước": r.prevTotal !== null ? r.prevTotal : "(Chưa có mốc)",
-            "Dùng Thêm (Kỳ Này)": r.usedDiff
+            [t("col.stt")]: idx + 1,
+            [t("xls.empIdFull")]: r.empId,
+            [t("col.empName")]: info.name || r.rawName,
+            [t("col.dept")]: info.dept,
+            [t("col.newTotal")]: r.totalCounter,
+            [t("col.prevTotal")]: r.prevTotal !== null ? r.prevTotal : t("cell.noBaseline"),
+            [t("col.used")]: r.usedDiff
         };
     });
 
-    downloadSheet(excelRows, "Counter_Detail", `Counter_${printerId.toUpperCase()}_${getDateStamp()}.xlsx`);
+    downloadSheet(excelRows, t("xls.sheetDetail"), `Counter_${printerId.toUpperCase()}_${getDateStamp()}.xlsx`);
 }
 
 export function exportDashboardExcel(employeeList) {
@@ -38,15 +39,15 @@ export function exportDashboardExcel(employeeList) {
     );
 
     const excelRows = sorted.map((emp, idx) => ({
-        "STT": idx + 1,
-        "Mã Nhân Viên": emp.empId,
-        "Tên Nhân Viên": emp.empName,
-        "Phòng Ban": emp.deptName,
-        "P. Quản Lý (Toshiba Màu)": emp.toshiba,
-        "P. QLSX (Lanier Đen Trắng)": emp.lanier,
-        "P. Kỹ Thuật (Ricoh/Nicoh)": emp.ricoh,
-        "Tổng Counter Dùng Thêm": emp.grandTotal
+        [t("col.stt")]: idx + 1,
+        [t("xls.empIdFull")]: emp.empId,
+        [t("col.empName")]: emp.empName,
+        [t("col.dept")]: emp.deptName,
+        [t("nav.toshiba")]: emp.toshiba,
+        [t("nav.lanier")]: emp.lanier,
+        [t("nav.ricoh")]: emp.ricoh,
+        [t("xls.grandTotal")]: emp.grandTotal
     }));
 
-    downloadSheet(excelRows, "Tong_Hop_Nhan_Vien", `Bao_Cao_Counter_Tong_Hop_${getDateStamp()}.xlsx`);
+    downloadSheet(excelRows, t("xls.sheetSummary"), `${t("xls.fileSummary")}_${getDateStamp()}.xlsx`);
 }
