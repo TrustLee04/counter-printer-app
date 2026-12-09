@@ -22,7 +22,7 @@ const DICT = {
         "nav.dashboard": "Trang Chủ (Tổng Hợp)",
         "nav.toshiba": "P. Quản Lý (Toshiba Màu)",
         "nav.lanier": "P. QLSX (Lanier Đen Trắng)",
-        "nav.ricoh": "P. Kỹ Thuật (Ricoh/Nicoh)",
+        "nav.ricoh": "P. Kỹ Thuật (Ricoh Đen Trắng)",
 
         "stat.grand": "Tổng Dùng Thêm Toàn Công Ty",
         "stat.grandNote": "Tổng counter phát sinh kỳ này",
@@ -108,7 +108,7 @@ const DICT = {
         "nav.dashboard": "Home (Summary)",
         "nav.toshiba": "Management (Toshiba Color)",
         "nav.lanier": "Production Mgmt (Lanier B&W)",
-        "nav.ricoh": "Engineering (Ricoh/Nicoh)",
+        "nav.ricoh": "Engineering (Ricoh B&W)",
 
         "stat.grand": "Company-wide Additional Usage",
         "stat.grandNote": "Total counter generated this period",
