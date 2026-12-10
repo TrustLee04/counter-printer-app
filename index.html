@@ -46,18 +46,21 @@
         :root.dark { --line: #1e293b; }
         html.i18n-pending body { visibility: hidden; }
 
-
         /* ---- Báo cáo PDF (in qua trình duyệt) ---- */
+        /* Lưu ý: Chrome làm tròn độ dày viền xuống px nguyên, nên nét đậm dùng 1.5pt (=2px), nét nhạt .5pt (=1px) */
         #printRoot { display: none; }
 
-        @page { size: A4 landscape; margin: 14mm 12mm; }
+        /* Lề do chính báo cáo tạo ra (--rp-margin), không phụ thuộc tùy chọn Margins của hộp thoại in.
+           Lề trình duyệt bằng 0 cũng làm trình duyệt không chèn ngày, tên file, đường dẫn vào đầu/cuối trang. */
+        @page { size: A4 landscape; margin: 0; }
 
         @media print {
             :root {
+                --rp-margin: 12mm;
                 --rp-ink: #0f172a;
-                --rp-muted: #475569;
-                --rp-line: #cbd5e1;
-                --rp-fill: #f1f5f9;
+                --rp-muted: #64748b;
+                --rp-line: #e2e8f0;
+                --rp-accent: #0e7490;
             }
 
             html, body {
@@ -72,21 +75,32 @@
 
             body.is-printing #printRoot {
                 display: block;
+                padding: var(--rp-margin) var(--rp-margin) 0;
                 font: 9.5pt/1.4 "Be Vietnam Pro", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif;
 
-                h1 { margin: 0 0 6pt; font-size: 15pt; font-weight: 700; }
-                .rp-meta { margin-bottom: 10pt; font-size: 8.5pt; color: var(--rp-muted); }
+                h1 {
+                    margin: 0 0 6pt;
+                    padding-bottom: 6pt;
+                    border-bottom: 1.5pt solid var(--rp-accent);
+                    font-size: 16pt;
+                    font-weight: 700;
+                    letter-spacing: -.01em;
+                }
+                .rp-meta { display: flex; flex-wrap: wrap; gap: 2pt 18pt; font-size: 8.5pt; color: var(--rp-muted); }
 
                 .rp-table { width: 100%; border-collapse: collapse; }
                 thead { display: table-header-group; }   /* lặp tiêu đề cột ở mỗi trang */
+                tfoot { display: table-footer-group; }
                 tr { break-inside: avoid; }
-                tbody tr:nth-child(even) { background: #f8fafc; }
 
-                th, td { padding: 4pt 6pt; border-bottom: .5pt solid var(--rp-line); text-align: left; }
-                th { background: var(--rp-fill); font-weight: 600; white-space: nowrap; }
+                .rp-gap td { height: var(--rp-margin); padding: 0; border: 0; }
+
+                th, td { padding: 4.5pt 6pt; border-bottom: .5pt solid var(--rp-line); text-align: left; }
+                th { border-bottom: 1.5pt solid var(--rp-ink); font-size: 8pt; font-weight: 600; color: var(--rp-muted); white-space: nowrap; }
                 .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+                .z { color: #94a3b8; }
 
-                .rp-total td { font-weight: 700; border-top: 1pt solid var(--rp-ink); background: var(--rp-fill); }
+                .rp-total td { border-top: 1.5pt solid var(--rp-ink); border-bottom: 0; font-weight: 700; }
             }
         }
 
