@@ -156,6 +156,14 @@ export function calculatePrinterRows(printerId, items) {
     });
 }
 
+// Sắp tăng dần theo mã nhân viên (so sánh số học: J00025 < J00100) và đánh lại STT.
+// Chỉ dùng để hiển thị và xuất PDF; dữ liệu lưu trữ giữ nguyên thứ tự gốc.
+export function sortByEmpId(rows) {
+    return [...rows]
+        .sort((a, b) => a.empId.localeCompare(b.empId, "vi", { numeric: true, sensitivity: "base" }))
+        .map((r, idx) => ({ ...r, stt: idx + 1 }));
+}
+
 // Chuyển các dòng đã lưu về dạng hiển thị (thêm tên và phòng ban từ danh sách nhân viên).
 export function snapshotToRows(rows) {
     return rows.map((r, idx) => {
