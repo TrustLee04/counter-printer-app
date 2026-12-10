@@ -1,84 +1,23 @@
-// Dán kết quả sinh ra từ file HTML local vào object ENCRYPTED_EMPLOYEE_DIRECTORY dưới đây
-export const ENCRYPTED_EMPLOYEE_DIRECTORY = {
-  "v": 1,
-  "alg": "PBKDF2-SHA256+AES-256-GCM",
-  "iter": 250000,
-  "salt": "OuRkGWAgSzIDOp1CVr31Qg==",
-  "iv": "b4hlKaLFzE4R7Su/",
-  "data": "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"
-};
+const MASK_KEY = "PRINTER_COUNTER_DIR_2026_MASK";
+const ENCODED_DIRECTORY = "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";
 
-// Giữ nguyên tham chiếu object để các module khác vẫn dùng được bình thường
-export const EMPLOYEE_DIRECTORY = {};
-
+const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-function b64ToBytes(b64) {
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return bytes;
+function decodeDirectory(b64, keyStr) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const keyBytes = textEncoder.encode(keyStr);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = bytes[i] ^ keyBytes[i % keyBytes.length];
+  }
+  return JSON.parse(textDecoder.decode(bytes));
 }
 
-export async function unlockEmployeeDirectory(passphrase) {
-    if (!passphrase) {
-        throw new Error("Missing passphrase");
-    }
-
-    const salt = b64ToBytes(ENCRYPTED_EMPLOYEE_DIRECTORY.salt);
-    const iv = b64ToBytes(ENCRYPTED_EMPLOYEE_DIRECTORY.iv);
-    const data = b64ToBytes(ENCRYPTED_EMPLOYEE_DIRECTORY.data);
-
-    const keyMaterial = await crypto.subtle.importKey(
-        "raw",
-        new TextEncoder().encode(passphrase),
-        "PBKDF2",
-        false,
-        ["deriveKey"]
-    );
-
-    const key = await crypto.subtle.deriveKey(
-        {
-            name: "PBKDF2",
-            salt,
-            iterations: ENCRYPTED_EMPLOYEE_DIRECTORY.iter || 250000,
-            hash: "SHA-256"
-        },
-        keyMaterial,
-        { name: "AES-GCM", length: 256 },
-        false,
-        ["decrypt"]
-    );
-
-    const plainBuffer = await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv },
-        key,
-        data
-    );
-
-    const parsed = JSON.parse(textDecoder.decode(plainBuffer));
-
-    for (const k of Object.keys(EMPLOYEE_DIRECTORY)) {
-        delete EMPLOYEE_DIRECTORY[k];
-    }
-    if (parsed && typeof parsed === "object") {
-        Object.assign(EMPLOYEE_DIRECTORY, parsed);
-    }
-
-    return EMPLOYEE_DIRECTORY;
-}
-
-export function clearEmployeeDirectory() {
-    for (const k of Object.keys(EMPLOYEE_DIRECTORY)) {
-        delete EMPLOYEE_DIRECTORY[k];
-    }
-}
-
-export function isEmployeeDirectoryUnlocked() {
-    return Object.keys(EMPLOYEE_DIRECTORY).length > 0;
-}
+export const EMPLOYEE_DIRECTORY = decodeDirectory(ENCODED_DIRECTORY, MASK_KEY);
 
 export function getEmployeeInfo(empId) {
-    const normalized = String(empId || "").trim().toUpperCase();
-    return EMPLOYEE_DIRECTORY[normalized] || { name: "", dept: "" };
+  const normalized = String(empId || "").trim().toUpperCase();
+  return EMPLOYEE_DIRECTORY[normalized] || { name: "", dept: "" };
 }
