@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#f8fafc">
+    <meta name="theme-color" content="#f6f7f9">
     <title>Hệ Thống Quản Lý Counter Máy In Tổng Hợp</title>
 
     <!-- Áp theme + ngôn ngữ trước khi vẽ trang để không bị nháy màu / nháy chữ. -->
@@ -19,26 +19,58 @@
                 var lang = localStorage.getItem("counter_lang_v1") || (navigator.language || "vi").slice(0, 2);
                 if (lang === "en") {
                     root.classList.add("i18n-pending");
-                    // Phòng khi JS lỗi: luôn hiện lại trang sau 1.5 giây.
                     setTimeout(function () { root.classList.remove("i18n-pending"); }, 1500);
                 }
             } catch (e) { /* localStorage bị chặn: dùng mặc định */ }
         })();
     </script>
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
     <style type="text/tailwindcss">
         @custom-variant dark (&:where(.dark, .dark *));
+
+        @theme {
+            --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", sans-serif;
+            /* Màu mực in: C = nhấn giao diện, M = Toshiba màu, Y = Ricoh, K = Lanier đen trắng */
+            --color-ink-c: #0e7490;
+            --color-ink-m: #db2777;
+            --color-ink-y: #f5b700;
+            --color-ink-k: #1e293b;
+        }
 
         :root { --line: #e2e8f0; }
         :root.dark { --line: #1e293b; }
         html.i18n-pending body { visibility: hidden; }
 
+
+        /* ---- Báo cáo PDF (in qua trình duyệt) ---- */
+        #printRoot { display: none; }
+        @media print {
+            @page { size: A4 landscape; margin: 12mm; }
+            body.is-printing > *:not(#printRoot) { display: none !important; }
+            body.is-printing { background: #fff !important; color: #000 !important; display: block !important; min-height: 0; }
+            body.is-printing #printRoot { display: block; font-family: "Be Vietnam Pro", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif; color: #111; font-size: 10pt; }
+            #printRoot h1 { font-size: 16pt; font-weight: 700; margin: 0 0 4pt; }
+            #printRoot .rp-meta { font-size: 9pt; color: #444; margin-bottom: 10pt; line-height: 1.5; }
+            #printRoot .rp-table { width: 100%; border-collapse: collapse; }
+            #printRoot .rp-table th, #printRoot .rp-table td { padding: 4pt 6pt; border-bottom: 0.5pt solid #bbb; text-align: left; vertical-align: top; }
+            #printRoot .rp-table th { font-size: 8.5pt; font-weight: 600; border-bottom: 1pt solid #111; background: #f1f3f5; }
+            #printRoot .rp-table .r { text-align: right; font-variant-numeric: tabular-nums; }
+            #printRoot .rp-table thead { display: table-header-group; }
+            #printRoot .rp-table tr { break-inside: avoid; }
+            #printRoot .rp-total td { font-weight: 700; border-top: 1pt solid #111; border-bottom: none; }
+        }
+
         @layer base {
             html { scroll-behavior: smooth; }
-            :focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+            body { font-feature-settings: "tnum" 1; }
+            dialog { margin: auto; }
+            :focus-visible { outline: 2px solid var(--color-cyan-600); outline-offset: 2px; }
+            :root.dark :focus-visible { outline-color: var(--color-cyan-300); }
             @media (prefers-reduced-motion: reduce) {
                 html { scroll-behavior: auto; }
                 * { transition-duration: 0.01ms !important; }
@@ -46,233 +78,357 @@
         }
 
         @layer components {
-            .card {
-                @apply rounded-2xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900;
-            }
-            .card-divider { @apply border-slate-100 dark:border-slate-800; }
-
-            .eyebrow { @apply text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400; }
+            .sheet { @apply rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900; }
+            .hairline { @apply border-slate-200 dark:border-slate-800; }
             .muted { @apply text-slate-500 dark:text-slate-400; }
+            .label { @apply text-sm font-medium text-slate-700 dark:text-slate-200; }
 
-            .btn {
-                @apply inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold shadow-xs transition-colors;
-            }
-            .btn-primary { @apply bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 dark:bg-blue-500 dark:hover:bg-blue-400 dark:active:bg-blue-300 dark:text-slate-950; }
-            .btn-success { @apply bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950; }
-            .btn-neutral { @apply bg-slate-200 text-slate-800 hover:bg-slate-300 active:bg-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:active:bg-slate-600; }
-            .btn-danger { @apply border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-950; }
+            .btn { @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+            .btn svg { @apply size-4 shrink-0; }
+            .btn-primary { @apply bg-slate-900 text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200; }
+            .btn-secondary { @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800; }
+            .btn-quiet { @apply text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800; }
+            .btn-danger { @apply text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/50; }
 
-            .field {
-                @apply rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-900;
-            }
+            .field { @apply rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-600/25 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-300 dark:focus:ring-cyan-300/25; }
+            input.field { @apply h-9; }
 
-            .icon-btn {
-                @apply inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white;
-            }
+            .icon-btn { @apply inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800; }
 
-            .seg { @apply inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800; }
-            .seg-btn { @apply cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-bold text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white; }
-            .seg-btn.is-active { @apply bg-white text-blue-700 shadow-xs dark:bg-slate-950 dark:text-blue-300; }
+            .seg { @apply inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800; }
+            .seg-btn { @apply cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white; }
+            .seg-btn.is-active { @apply bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-white; }
 
-            .tab-btn {
-                @apply flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-white/70 hover:text-slate-900 sm:text-sm dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100;
-            }
-            .tab-btn[aria-selected="true"] { @apply bg-white text-blue-700 shadow-xs dark:bg-slate-800 dark:text-blue-300; }
+            .tab-btn { @apply -mb-px flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-1 py-3 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white; }
+            .tab-btn[aria-selected="true"] { @apply border-ink-c text-slate-900 dark:border-cyan-300 dark:text-white; }
 
-            .data-table { @apply w-full border-collapse text-left text-xs sm:text-sm; }
-            .data-table thead { @apply sticky top-0 z-10 bg-slate-50 text-xs font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300; box-shadow: 0 1px 0 0 var(--line); }
-            .data-table tbody { @apply divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-900; }
-            .data-table tbody tr { @apply transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60; }
-            .th { @apply whitespace-nowrap px-4 py-3.5; }
-            .td { @apply whitespace-nowrap px-4 py-3; }
+            .dot { @apply inline-block size-2.5 shrink-0 rounded-full; }
+            .dot-toshiba { @apply bg-ink-m; }
+            .dot-lanier { @apply bg-ink-k dark:bg-slate-300; }
+            .dot-ricoh { @apply bg-ink-y; }
 
-            .status-info { @apply border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200; }
-            .status-success { @apply border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200; }
-            .status-error { @apply border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200; }
+            .data-table { @apply w-full border-collapse text-left text-sm; }
+            .data-table thead { @apply sticky top-0 z-10 bg-slate-50 text-xs font-medium text-slate-500 dark:bg-slate-900 dark:text-slate-400; box-shadow: 0 1px 0 0 var(--line); }
+            .data-table tbody tr { @apply border-b border-slate-100 transition-colors last:border-b-0 hover:bg-slate-50 dark:border-slate-800/70 dark:hover:bg-slate-800/40; }
+            .th { @apply whitespace-nowrap px-4 py-3 font-medium; }
+            .td { @apply whitespace-nowrap px-4 py-2.5; }
+
+            .status-info { @apply border-cyan-200 bg-cyan-50 text-cyan-900 dark:border-cyan-900 dark:bg-cyan-950/50 dark:text-cyan-100; }
+            .status-success { @apply border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100; }
+            .status-error { @apply border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100; }
+
+            .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300; }
         }
     </style>
 </head>
-<body class="flex min-h-screen flex-col bg-slate-50 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200">
+<body class="flex min-h-screen flex-col bg-[#f6f7f9] font-sans text-slate-700 antialiased dark:bg-slate-950 dark:text-slate-300">
 
     <a href="#main" data-i18n="app.skip"
-       class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-blue-600 focus:px-4 focus:py-2 focus:text-white">
+       class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-white">
         Bỏ qua, đến nội dung chính
     </a>
 
-    <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div class="flex items-start justify-between gap-4 pb-3 pt-4">
-                <div class="min-w-0">
-                    <h1 class="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl dark:text-white">
-                        <span class="inline-block h-6 w-2.5 shrink-0 rounded-full bg-blue-600 dark:bg-blue-400" aria-hidden="true"></span>
-                        <span data-i18n="app.heading">Quản Lý Counter Máy In Tập Trung</span>
-                    </h1>
-                    <p class="muted mt-0.5 text-xs" data-i18n="app.subtitle">Theo dõi &amp; tổng hợp Total Counter nhân viên qua các phòng ban</p>
+    <header class="sticky top-0 z-20 border-b hairline bg-white/90 backdrop-blur dark:bg-slate-950/90">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6">
+            <div class="flex h-14 items-center justify-between gap-3">
+                <div class="flex min-w-0 items-center gap-2.5">
+                    <!-- Dấu hiệu 4 màu mực C M Y K -->
+                    <svg class="size-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="2" y="2" width="9" height="9" rx="2" class="fill-ink-c dark:fill-cyan-300"/>
+                        <rect x="13" y="2" width="9" height="9" rx="2" class="fill-ink-m"/>
+                        <rect x="2" y="13" width="9" height="9" rx="2" class="fill-ink-y"/>
+                        <rect x="13" y="13" width="9" height="9" rx="2" class="fill-ink-k dark:fill-slate-300"/>
+                    </svg>
+                    <span class="truncate text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white" data-i18n="app.heading">Quản Lý Counter Máy In</span>
                 </div>
 
-                <div class="flex shrink-0 items-center gap-2">
+                <div class="flex shrink-0 items-center gap-1.5">
                     <div class="seg" role="group" data-i18n-aria-label="toolbar.language" aria-label="Ngôn ngữ">
                         <button type="button" class="seg-btn" data-lang-btn="vi" lang="vi" title="Tiếng Việt">VI</button>
                         <button type="button" class="seg-btn" data-lang-btn="en" lang="en" title="English">EN</button>
                     </div>
-
                     <button type="button" id="themeToggle" data-theme-toggle class="icon-btn" aria-pressed="false"
-                            data-i18n-aria-label="toolbar.theme" aria-label="Giao diện"
-                            data-i18n-title="toolbar.theme" title="Giao diện">
-                        <!-- Mặt trời: hiện ở chế độ tối (bấm để sáng) -->
-                        <svg class="hidden size-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            data-i18n-aria-label="toolbar.theme" aria-label="Giao diện" data-i18n-title="toolbar.theme" title="Giao diện">
+                        <svg class="hidden size-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="12" cy="12" r="4"/>
                             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
                         </svg>
-                        <!-- Mặt trăng: hiện ở chế độ sáng (bấm để tối) -->
-                        <svg class="size-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg class="size-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
                         </svg>
                     </button>
                 </div>
             </div>
 
-            <nav class="-mx-1 overflow-x-auto px-1 pb-3" data-i18n-aria-label="nav.label" aria-label="Chọn máy in">
-                <div class="inline-flex min-w-full gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1.5 sm:min-w-0 dark:border-slate-800 dark:bg-slate-900" id="navTabs" role="tablist">
+            <nav class="-mb-px overflow-x-auto" data-i18n-aria-label="nav.label" aria-label="Chọn máy in">
+                <div class="flex min-w-max gap-6" id="navTabs" role="tablist">
                     <button type="button" role="tab" id="tab-dashboard" data-tab="dashboard" aria-selected="true" aria-controls="view-dashboard" class="tab-btn">
-                        <span aria-hidden="true">📊</span><span data-i18n="nav.dashboard">Trang Chủ (Tổng Hợp)</span>
+                        <span data-i18n="nav.dashboard">Trang Chủ (Tổng Hợp)</span>
                     </button>
                     <button type="button" role="tab" id="tab-toshiba" data-tab="toshiba" aria-selected="false" aria-controls="view-printer" class="tab-btn">
-                        <span aria-hidden="true">🖨️</span><span data-i18n="nav.toshiba">P. Quản Lý (Toshiba Màu)</span>
+                        <span class="dot dot-toshiba" aria-hidden="true"></span><span data-i18n="nav.toshiba">P. Quản Lý (Toshiba Màu)</span>
                     </button>
                     <button type="button" role="tab" id="tab-lanier" data-tab="lanier" aria-selected="false" aria-controls="view-printer" class="tab-btn">
-                        <span aria-hidden="true">🏭</span><span data-i18n="nav.lanier">P. QLSX (Lanier Đen Trắng)</span>
+                        <span class="dot dot-lanier" aria-hidden="true"></span><span data-i18n="nav.lanier">P. QLSX (Lanier Đen Trắng)</span>
                     </button>
                     <button type="button" role="tab" id="tab-ricoh" data-tab="ricoh" aria-selected="false" aria-controls="view-printer" class="tab-btn">
-                        <span aria-hidden="true">⚙️</span><span data-i18n="nav.ricoh">P. Kỹ Thuật (Ricoh Đen Trắng)</span>
+                        <span class="dot dot-ricoh" aria-hidden="true"></span><span data-i18n="nav.ricoh">P. Kỹ Thuật (Ricoh Đen Trắng)</span>
                     </button>
                 </div>
             </nav>
         </div>
     </header>
 
-    <main id="main" class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+    <main id="main" class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
 
-        <!-- Trang Chủ -->
-        <section id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" class="space-y-6">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div class="card relative overflow-hidden p-5">
-                    <span class="absolute inset-y-0 left-0 w-1 bg-blue-600 dark:bg-blue-400" aria-hidden="true"></span>
-                    <div class="eyebrow" data-i18n="stat.grand">Tổng Dùng Thêm Toàn Công Ty</div>
-                    <div id="stat-grand-total" class="mt-2 text-3xl font-extrabold tabular-nums text-blue-600 dark:text-blue-400">0</div>
-                    <div class="muted mt-1 text-xs" data-i18n="stat.grandNote">Tổng counter phát sinh kỳ này</div>
+        <!-- ============ Trang Chủ ============ -->
+        <section id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+            <div class="flex flex-wrap items-end justify-between gap-4">
+                <div class="min-w-0">
+                    <h2 class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white" data-i18n="dash.heading">Tổng hợp kỳ này</h2>
+                    <p class="muted mt-1 max-w-prose text-sm" data-i18n="app.subtitle">Theo dõi và tổng hợp Total Counter của nhân viên qua các phòng ban.</p>
                 </div>
-                <div class="card p-5">
-                    <div class="eyebrow flex items-center gap-2"><span class="size-2 rounded-full bg-purple-500" aria-hidden="true"></span><span data-i18n="nav.toshiba">P. Quản Lý (Toshiba Màu)</span></div>
-                    <div id="stat-toshiba-total" class="mt-2 text-2xl font-bold tabular-nums text-slate-800 dark:text-slate-100">0</div>
-                    <div id="stat-toshiba-date" class="muted mt-1 text-xs">Chưa có dữ liệu</div>
-                </div>
-                <div class="card p-5">
-                    <div class="eyebrow flex items-center gap-2"><span class="size-2 rounded-full bg-slate-500 dark:bg-slate-400" aria-hidden="true"></span><span data-i18n="nav.lanier">P. QLSX (Lanier Đen Trắng)</span></div>
-                    <div id="stat-lanier-total" class="mt-2 text-2xl font-bold tabular-nums text-slate-800 dark:text-slate-100">0</div>
-                    <div id="stat-lanier-date" class="muted mt-1 text-xs">Chưa có dữ liệu</div>
-                </div>
-                <div class="card p-5">
-                    <div class="eyebrow flex items-center gap-2"><span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span><span data-i18n="nav.ricoh">P. Kỹ Thuật (Ricoh/Nicoh)</span></div>
-                    <div id="stat-ricoh-total" class="mt-2 text-2xl font-bold tabular-nums text-slate-800 dark:text-slate-100">0</div>
-                    <div id="stat-ricoh-date" class="muted mt-1 text-xs">Chưa có dữ liệu</div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" id="importBtn" class="btn btn-secondary">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                        <span data-i18n="dash.import">Nhập dữ liệu</span>
+                    </button>
+                    <button type="button" id="backupBtn" class="btn btn-secondary">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                        <span data-i18n="dash.backup">Sao lưu dữ liệu</span>
+                    </button>
+                    <button type="button" id="exportDashboardBtn" class="btn btn-primary">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+                        <span data-i18n="dash.exportPdf">Xuất PDF</span>
+                    </button>
                 </div>
             </div>
 
-            <div class="card overflow-hidden">
-                <div class="card-divider flex flex-col justify-between gap-4 border-b p-5 lg:flex-row lg:items-center">
-                    <div class="min-w-0">
-                        <h2 class="text-lg font-bold text-slate-900 dark:text-white" data-i18n="dash.title">Bảng Thống Kê Counter Theo Từng Nhân Viên (Kỳ Này)</h2>
-                        <p class="muted mt-0.5 text-xs [&_strong]:font-semibold [&_strong]:text-slate-700 dark:[&_strong]:text-slate-200" data-i18n-html="dash.note">Khi xuất Excel sẽ tự động bổ sung <strong>Tên nhân viên</strong>, <strong>Phòng ban</strong> và sắp xếp tăng dần theo <strong>Mã nhân viên</strong>.</p>
+            <!-- Một tờ duy nhất: tổng, tỷ trọng theo màu mực, rồi ba máy in -->
+            <div class="sheet mt-6 overflow-hidden">
+                <div class="p-5 sm:p-6">
+                    <div class="muted text-sm" data-i18n="stat.grand">Tổng dùng thêm toàn công ty</div>
+                    <div class="mt-1 flex flex-wrap items-baseline gap-x-3">
+                        <div id="stat-grand-total" class="text-4xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">0</div>
+                        <div class="muted text-sm" data-i18n="stat.grandNote">trang in phát sinh trong kỳ này</div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <label for="searchEmployee" class="sr-only" data-i18n="dash.searchLabel">Tìm nhân viên</label>
-                        <input type="search" id="searchEmployee" autocomplete="off"
-                               data-i18n-placeholder="dash.search" placeholder="Tìm mã NV, tên hoặc phòng ban..."
-                               class="field w-full sm:w-72">
-                        <button type="button" id="exportDashboardBtn" class="btn btn-success">
-                            <span aria-hidden="true">📥</span><span data-i18n="dash.export">Xuất Excel Tổng Hợp</span>
-                        </button>
+                    <div id="shareBar" class="mt-5 flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                        <div data-share="toshiba" class="bg-ink-m transition-[width] duration-500" style="width:0%"></div>
+                        <div data-share="lanier" class="bg-ink-k transition-[width] duration-500 dark:bg-slate-300" style="width:0%"></div>
+                        <div data-share="ricoh" class="bg-ink-y transition-[width] duration-500" style="width:0%"></div>
                     </div>
                 </div>
 
-                <div class="max-h-[540px] overflow-auto">
+                <div class="grid grid-cols-1 divide-y border-t hairline divide-slate-200 sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-slate-800">
+                    <div class="p-5 sm:p-6">
+                        <div class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200"><span class="dot dot-toshiba" aria-hidden="true"></span><span data-i18n="nav.toshiba">P. Quản Lý (Toshiba Màu)</span></div>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <div id="stat-toshiba-total" class="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">0</div>
+                            <div id="stat-toshiba-share" class="muted text-xs tabular-nums"></div>
+                        </div>
+                        <div id="stat-toshiba-date" class="muted mt-2 text-xs"></div>
+                        <div id="stat-toshiba-gap" class="muted text-xs"></div>
+                    </div>
+                    <div class="p-5 sm:p-6">
+                        <div class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200"><span class="dot dot-lanier" aria-hidden="true"></span><span data-i18n="nav.lanier">P. QLSX (Lanier Đen Trắng)</span></div>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <div id="stat-lanier-total" class="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">0</div>
+                            <div id="stat-lanier-share" class="muted text-xs tabular-nums"></div>
+                        </div>
+                        <div id="stat-lanier-date" class="muted mt-2 text-xs"></div>
+                        <div id="stat-lanier-gap" class="muted text-xs"></div>
+                    </div>
+                    <div class="p-5 sm:p-6">
+                        <div class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200"><span class="dot dot-ricoh" aria-hidden="true"></span><span data-i18n="nav.ricoh">P. Kỹ Thuật (Ricoh Đen Trắng)</span></div>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <div id="stat-ricoh-total" class="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">0</div>
+                            <div id="stat-ricoh-share" class="muted text-xs tabular-nums"></div>
+                        </div>
+                        <div id="stat-ricoh-date" class="muted mt-2 text-xs"></div>
+                        <div id="stat-ricoh-gap" class="muted text-xs"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sheet mt-6 overflow-hidden">
+                <div class="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-semibold text-slate-900 dark:text-white" data-i18n="dash.title">Counter theo từng nhân viên</h3>
+                        <p id="dashCount" class="muted mt-0.5 text-sm" aria-live="polite"></p>
+                    </div>
+                    <div>
+                        <label for="searchEmployee" class="sr-only" data-i18n="dash.searchLabel">Tìm nhân viên</label>
+                        <input type="search" id="searchEmployee" autocomplete="off" class="field w-full sm:w-72"
+                               data-i18n-placeholder="dash.search" placeholder="Tìm mã NV, tên hoặc phòng ban">
+                    </div>
+                </div>
+
+                <div class="max-h-[560px] overflow-auto border-t hairline">
                     <table class="data-table">
                         <thead>
                             <tr>
                                 <th class="th" data-i18n="col.stt">STT</th>
                                 <th class="th" data-i18n="col.empId">Mã NV</th>
-                                <th class="th" data-i18n="col.empName">Tên Nhân Viên</th>
-                                <th class="th" data-i18n="col.dept">Phòng Ban</th>
+                                <th class="th" data-i18n="col.empName">Tên nhân viên</th>
+                                <th class="th" data-i18n="col.dept">Phòng ban</th>
                                 <th class="th text-right" data-i18n="col.toshiba">Toshiba</th>
                                 <th class="th text-right" data-i18n="col.lanier">Lanier</th>
                                 <th class="th text-right" data-i18n="col.ricoh">Ricoh</th>
-                                <th class="th bg-blue-50/60 text-right text-blue-700 dark:bg-blue-950/40 dark:text-blue-300" data-i18n="col.grandTotal">Tổng Dùng Thêm</th>
+                                <th class="th text-right" data-i18n="col.grandTotal">Tổng dùng thêm</th>
                             </tr>
                         </thead>
                         <tbody id="dashboardBody"></tbody>
                     </table>
                 </div>
-                <div class="card-divider muted border-t px-5 py-2.5 text-xs" id="dashCount" aria-live="polite"></div>
             </div>
         </section>
 
-        <!-- Tab Máy In -->
+        <!-- ============ Trang máy in ============ -->
         <section id="view-printer" role="tabpanel" class="hidden">
-            <div class="card p-5 sm:p-6">
-                <div class="card-divider mb-5 flex flex-col justify-between gap-3 border-b pb-4 sm:flex-row sm:items-center">
-                    <div class="min-w-0">
-                        <div class="flex flex-wrap items-center gap-2.5">
-                            <h2 id="printerTitle" class="text-xl font-bold text-slate-900 dark:text-white">Tên Máy In</h2>
-                            <span id="printerBadge" class="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">Loại máy</span>
+            <div class="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <h2 id="printerTitle" class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Tên máy in</h2>
+                        <span id="printerBadge" class="chip"><span id="printerBadgeDot" class="dot" aria-hidden="true"></span><span id="printerBadgeText">Loại máy</span></span>
+                    </div>
+                    <p id="printerDesc" class="muted mt-2 max-w-prose text-sm"></p>
+                </div>
+
+                <dl class="sheet grid w-full shrink-0 grid-cols-3 lg:w-auto divide-x divide-slate-200 text-sm dark:divide-slate-800">
+                    <div class="min-w-0 px-3 py-3 sm:px-4">
+                        <dt class="muted text-xs" data-i18n="printer.lastEntry">Lần nhập gần nhất</dt>
+                        <dd id="metaLast" class="mt-0.5 font-medium text-slate-900 dark:text-white">-</dd>
+                    </div>
+                    <div class="px-4 py-3">
+                        <dt class="muted text-xs" data-i18n="printer.gap">Cách lần trước</dt>
+                        <dd id="metaGap" class="mt-0.5 font-medium text-slate-900 dark:text-white">-</dd>
+                    </div>
+                    <div class="px-4 py-3">
+                        <dt class="muted text-xs" data-i18n="printer.entries">Số lần đã nhập</dt>
+                        <dd id="metaCount" class="mt-0.5 font-medium text-slate-900 tabular-nums dark:text-white">0</dd>
+                    </div>
+                </dl>
+            </div>
+
+            <!-- Nhập dữ liệu mới -->
+            <div class="sheet mt-6 p-5 sm:p-6">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <label for="rawInput" class="label" data-i18n="printer.inputTitle">Dán bảng counter mới</label>
+                    <p class="muted text-xs"><span data-i18n="printer.formatLabel">Cột được nhận diện tự động:</span> <span id="printerFormatHint" class="break-words"></span></p>
+                </div>
+
+                <textarea id="rawInput" spellcheck="false" rows="5"
+                          data-i18n-placeholder="printer.paste" placeholder="Copy bảng từ trang quản trị máy in rồi dán vào đây (Ctrl + V)"
+                          class="field mt-3 block w-full resize-y py-2.5 font-mono text-xs leading-relaxed"></textarea>
+
+                <div class="mt-4 flex flex-wrap items-end gap-x-4 gap-y-3">
+                    <div>
+                        <label for="recordTime" class="muted mb-1 block text-xs" data-i18n="printer.recordTime">Thời điểm ghi nhận</label>
+                        <div class="flex items-center gap-1">
+                            <input type="datetime-local" id="recordTime" class="field w-60">
+                            <button type="button" id="nowBtn" class="btn btn-quiet px-2.5" data-i18n="printer.now">Bây giờ</button>
                         </div>
-                        <p id="printerDesc" class="muted mt-1.5 text-sm"></p>
                     </div>
-                    <div class="muted shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950">
-                        <span data-i18n="printer.lastSaved">Mốc lưu gần nhất:</span>
-                        <span id="printerLastSaved" class="font-semibold text-slate-800 dark:text-slate-100">Chưa có</span>
+                    <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+                        <button type="button" id="saveCycleBtn" class="btn btn-primary">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+                            <span data-i18n="printer.save">Lưu lần nhập này</span>
+                        </button>
+                        <button type="button" id="exportPrinterBtn" class="btn btn-secondary">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+                            <span data-i18n="printer.exportPdf">Xuất PDF</span>
+                        </button>
+                        <button type="button" id="clearBaselineBtn" class="btn btn-danger">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+                            <span data-i18n="printer.clear">Xóa dữ liệu máy này</span>
+                        </button>
                     </div>
                 </div>
 
-                <div class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                    <span class="font-semibold text-slate-700 dark:text-slate-200" data-i18n="printer.formatLabel">Định dạng cột nhận diện tự động:</span>
-                    <span id="printerFormatHint" class="ml-1 font-mono break-words"></span>
+                <div id="status" role="status" aria-live="polite" class="mt-4 hidden rounded-lg border px-3.5 py-2.5 text-sm"></div>
+            </div>
+
+            <!-- Bảng luôn hiển thị: bản xem trước khi đang dán, nếu không thì dữ liệu đã lưu -->
+            <div class="sheet mt-6 overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-2 p-5">
+                    <h3 class="text-base font-semibold text-slate-900 dark:text-white" data-i18n="table.title">Bảng counter</h3>
+                    <span id="tableSource" class="chip"></span>
                 </div>
-
-                <textarea id="rawInput" spellcheck="false"
-                          data-i18n-placeholder="printer.paste" placeholder="Dán toàn bộ bảng dữ liệu copy từ trang quản trị máy in vào đây (Ctrl + V)..."
-                          data-i18n-aria-label="printer.pasteLabel" aria-label="Dữ liệu counter dán từ máy in"
-                          class="field h-52 w-full resize-y rounded-xl p-3.5 font-mono text-xs md:text-sm"></textarea>
-
-                <div class="mt-4 flex flex-wrap items-center gap-2.5">
-                    <button type="button" id="previewBtn" class="btn btn-primary" data-i18n="printer.preview">1. Xem Trước Dữ Liệu Mới</button>
-                    <button type="button" id="saveCycleBtn" class="btn btn-success" data-i18n="printer.save">2. Lưu Mốc Kỳ Này &amp; Cập Nhật Trang Chủ</button>
-                    <button type="button" id="exportPrinterBtn" class="btn btn-neutral" data-i18n="printer.export">Xuất Excel Riêng Máy Này</button>
-                    <button type="button" id="clearBaselineBtn" class="btn btn-danger md:ml-auto" data-i18n="printer.clear">Xóa Mốc Máy Này</button>
-                </div>
-
-                <div id="status" role="status" aria-live="polite" class="mt-4 hidden rounded-lg border p-3 text-sm font-medium"></div>
-
-                <div id="previewArea" class="mt-6 hidden max-h-[440px] overflow-auto rounded-xl border border-slate-200 shadow-2xs dark:border-slate-800">
+                <div class="max-h-[520px] overflow-auto border-t hairline">
                     <table class="data-table">
                         <thead>
                             <tr>
                                 <th class="th" data-i18n="col.stt">STT</th>
                                 <th class="th" data-i18n="col.empId">Mã NV</th>
-                                <th class="th" data-i18n="col.empName">Tên Nhân Viên</th>
-                                <th class="th" data-i18n="col.dept">Phòng Ban</th>
-                                <th class="th text-right" data-i18n="col.newTotal">Total Counter Mới</th>
-                                <th class="th text-right" data-i18n="col.prevTotal">Mốc Kỳ Trước</th>
-                                <th class="th text-right text-blue-700 dark:text-blue-300" data-i18n="col.used">Dùng Thêm (Kỳ Này)</th>
+                                <th class="th" data-i18n="col.empName">Tên nhân viên</th>
+                                <th class="th" data-i18n="col.dept">Phòng ban</th>
+                                <th class="th text-right" data-i18n="col.newTotal">Total counter</th>
+                                <th class="th text-right" data-i18n="col.prevTotal">Mốc lần trước</th>
+                                <th class="th text-right" data-i18n="col.used">Dùng thêm</th>
                             </tr>
                         </thead>
-                        <tbody id="previewBody"></tbody>
+                        <tbody id="printerBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Lịch sử nhập -->
+            <div class="sheet mt-6 overflow-hidden">
+                <div class="p-5">
+                    <h3 class="text-base font-semibold text-slate-900 dark:text-white" data-i18n="hist.title">Lịch sử các lần nhập</h3>
+                    <p class="muted mt-0.5 text-sm" data-i18n="hist.note">Khoảng cách giữa hai lần nhập liên tiếp giúp bạn biết số liệu dùng thêm tương ứng với bao lâu.</p>
+                </div>
+                <div class="max-h-80 overflow-auto border-t hairline">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th class="th" data-i18n="hist.time">Thời điểm nhập</th>
+                                <th class="th" data-i18n="hist.gap">Cách lần trước</th>
+                                <th class="th text-right" data-i18n="hist.rows">Số dòng</th>
+                                <th class="th text-right" data-i18n="hist.used">Tổng dùng thêm</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyBody"></tbody>
                     </table>
                 </div>
             </div>
         </section>
 
     </main>
+
+    <!-- ============ Hộp thoại nhập dữ liệu ============ -->
+    <dialog id="importDialog" aria-labelledby="importTitle"
+            class="w-[min(36rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] overflow-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-700 shadow-2xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+        <div class="p-6">
+            <h2 id="importTitle" class="text-lg font-semibold text-slate-900 dark:text-white" data-i18n="import.title">Nhập dữ liệu từ file sao lưu</h2>
+            <p class="muted mt-1 text-sm" data-i18n="import.intro">Chọn file .json đã sao lưu trước đó, sau đó chọn thời điểm cần khôi phục cho từng máy in.</p>
+
+            <label for="importFile" class="label mt-5 block" data-i18n="import.pickFile">File sao lưu</label>
+            <input id="importFile" type="file" accept=".json,application/json"
+                   class="mt-1.5 block w-full cursor-pointer text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-slate-100 file:px-3.5 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700">
+
+            <p id="importError" role="alert" class="mt-3 hidden rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100"></p>
+
+            <div id="importChoices" class="mt-5 hidden">
+                <p id="importFileInfo" class="muted text-xs"></p>
+                <ul id="importList" class="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800"></ul>
+                <p class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100" data-i18n="import.warning">
+                    Dữ liệu hiện có của các máy in được chọn sẽ được thay bằng dữ liệu đến thời điểm đã chọn.
+                </p>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 border-t hairline px-6 py-4">
+            <button type="button" id="importCancel" class="btn btn-secondary" data-i18n="import.cancel">Hủy</button>
+            <button type="button" id="importConfirm" class="btn btn-primary" disabled data-i18n="import.confirm">Nhập dữ liệu</button>
+        </div>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite"
+         class="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4 opacity-0 transition-opacity duration-200">
+        <div id="toastText" class="max-w-md rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg dark:bg-white dark:text-slate-900"></div>
+    </div>
+
+    <div id="printRoot" aria-hidden="true"></div>
 
     <script type="module" src="./js/app.js"></script>
 </body>
