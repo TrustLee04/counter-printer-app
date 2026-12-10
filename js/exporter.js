@@ -16,22 +16,40 @@ function dateStamp() {
 
 function buildTable(columns, rows, totalsRow) {
     const table = el("table", "rp-table");
+
+    // Dòng đệm tạo lề trên (trong thead) và lề dưới (trong tfoot); trình duyệt lặp lại chúng ở mọi trang.
+    const gap = () => {
+        const tr = el("tr", "rp-gap");
+        const td = el("td");
+        td.colSpan = columns.length;
+        tr.appendChild(td);
+        return tr;
+    };
+    const cell = (c, text) => el("td", c.right ? (text === "0" ? "r z" : "r") : "", text);
+
+    const thead = el("thead");
+    thead.appendChild(gap());
     const head = el("tr");
     for (const c of columns) head.appendChild(el("th", c.right ? "r" : "", c.label));
-    table.appendChild(el("thead")).appendChild(head);
+    thead.appendChild(head);
+    table.appendChild(thead);
 
     const body = el("tbody");
     for (const row of rows) {
         const tr = el("tr");
-        columns.forEach((c, i) => tr.appendChild(el("td", c.right ? "r" : "", row[i])));
+        columns.forEach((c, i) => tr.appendChild(cell(c, row[i])));
         body.appendChild(tr);
     }
     if (totalsRow) {
         const tr = el("tr", "rp-total");
-        columns.forEach((c, i) => tr.appendChild(el("td", c.right ? "r" : "", totalsRow[i])));
+        columns.forEach((c, i) => tr.appendChild(cell(c, totalsRow[i])));
         body.appendChild(tr);
     }
     table.appendChild(body);
+
+    const tfoot = el("tfoot");
+    tfoot.appendChild(gap());
+    table.appendChild(tfoot);
     return table;
 }
 
