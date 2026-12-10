@@ -3,6 +3,7 @@ import {
     PRINTER_IDS,
     calculatePrinterRows,
     snapshotToRows,
+    sortByEmpId,
     savePrinterCycle,
     clearPrinterData,
     getPrinterMeta,
@@ -152,11 +153,11 @@ function currentRowsForTable(printerId) {
     const raw = $("rawInput").value;
     if (raw.trim()) {
         const items = parseByPrinter(printerId, raw);
-        if (items.length) return { rows: calculatePrinterRows(printerId, items), isPreview: true, items };
+        if (items.length) return { rows: sortByEmpId(calculatePrinterRows(printerId, items)), isPreview: true, items };
     }
     const latest = getPrinterMeta(printerId).latest;
     return latest
-        ? { rows: snapshotToRows(latest.rows), isPreview: false, savedAt: latest.savedAt, items: [] }
+        ? { rows: sortByEmpId(snapshotToRows(latest.rows)), isPreview: false, savedAt: latest.savedAt, items: [] }
         : { rows: [], isPreview: false, savedAt: null, items: [] };
 }
 
