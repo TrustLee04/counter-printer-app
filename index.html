@@ -65,6 +65,124 @@
             #printRoot .rp-total td { font-weight: 700; border-top: 1pt solid #111; border-bottom: none; }
         }
 
+        /* ---- Báo cáo PDF (in qua trình duyệt) ---- */
+@page {
+    size: A4 landscape;
+    margin: 14mm 12mm;
+}
+
+#printRoot {
+    display: none;
+}
+
+@media print {
+    html,
+    body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        color: #111 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    body.is-printing > *:not(#printRoot) {
+        display: none !important;
+    }
+
+    body.is-printing {
+        display: block !important;
+    }
+
+    body.is-printing #printRoot {
+        display: block !important;
+        width: 100% !important;
+        /* Dự phòng lề an toàn nếu người dùng chọn Margins: None trong hộp thoại in */
+        padding: 2mm 4mm !important;
+        box-sizing: border-box;
+        font-family: "Be Vietnam Pro", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif;
+        color: #111;
+        font-size: 9.5pt;
+        line-height: 1.4;
+    }
+
+    #printRoot h1 {
+        font-size: 15pt;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0 0 6pt 0;
+        padding-bottom: 4pt;
+        border-bottom: 1.5pt solid #0f172a;
+    }
+
+    #printRoot .rp-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4pt 16pt;
+        font-size: 8.5pt;
+        color: #334155;
+        background: #f8fafc;
+        border: 0.5pt solid #cbd5e1;
+        border-radius: 4pt;
+        padding: 5pt 8pt;
+        margin-bottom: 10pt;
+    }
+
+    #printRoot .rp-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: auto;
+    }
+
+    #printRoot .rp-table thead {
+        display: table-header-group;
+    }
+
+    #printRoot .rp-table th,
+    #printRoot .rp-table td {
+        padding: 4.5pt 6pt;
+        border: 0.5pt solid #cbd5e1;
+        text-align: left;
+        vertical-align: middle;
+        word-break: break-word;
+    }
+
+    #printRoot .rp-table th {
+        font-size: 8.5pt;
+        font-weight: 700;
+        color: #0f172a;
+        background: #e2e8f0 !important;
+        border-bottom: 1pt solid #475569;
+        white-space: nowrap;
+    }
+
+    #printRoot .rp-table tbody tr:nth-child(even):not(.rp-total) td {
+        background: #f8fafc !important;
+    }
+
+    #printRoot .rp-table .r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    #printRoot .rp-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    #printRoot .rp-total td {
+        font-weight: 700;
+        color: #0f172a;
+        background: #e2e8f0 !important;
+        border-top: 1.2pt solid #0f172a;
+        border-bottom: 1.2pt solid #0f172a;
+    }
+}
+
         @layer base {
             html { scroll-behavior: smooth; }
             body { font-feature-settings: "tnum" 1; }
