@@ -74,6 +74,10 @@ export function clearEmployeeDirectory() {
     }
 }
 
+export function isEmployeeDirectoryUnlocked() {
+    return Object.keys(EMPLOYEE_DIRECTORY).length > 0;
+}
+
 export function getEmployeeInfo(empId) {
     const normalized = String(empId || "").trim().toUpperCase();
     return EMPLOYEE_DIRECTORY[normalized] || { name: "", dept: "" };
