@@ -1,32 +1,45 @@
 import { PRINTERS, parseByPrinter } from "./parsers.js";
 import {
-    readJSON,
+    PRINTER_IDS,
     calculatePrinterRows,
+    snapshotToRows,
     savePrinterCycle,
     clearPrinterData,
+    getPrinterMeta,
     getAggregatedEmployees
 } from "./storage.js";
-import { exportPrinterExcel, exportDashboardExcel } from "./exporter.js";
-import { t, setLang, applyI18n, onLangChange, formatNumber, formatDateTime } from "./i18n.js";
+import { exportPrinterPdf, exportDashboardPdf } from "./exporter.js";
+import { buildBackup, parseBackup, applyImport, MAX_BACKUP_BYTES } from "./backup.js";
+import { t, setLang, applyI18n, onLangChange, formatNumber, formatDateTime, formatDuration } from "./i18n.js";
 import { initTheme, toggleTheme, getTheme } from "./theme.js";
 
 let currentTab = "dashboard";
 const draftInputs = { toshiba: "", lanier: "", ricoh: "" };
 const $ = id => document.getElementById(id);
 
-// Dữ liệu dán từ máy in là đầu vào không tin cậy: luôn escape trước khi đưa vào innerHTML.
+// Dữ liệu dán từ máy in và từ file sao lưu là đầu vào không tin cậy: luôn escape trước khi đưa vào innerHTML.
 function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, ch => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[ch]));
 }
 
-const CELL = {
-    muted: "text-slate-500 dark:text-slate-400",
-    placeholder: '<span class="text-xs italic text-slate-500 dark:text-slate-400">'
-};
+const MUTED = "text-slate-500 dark:text-slate-400";
+const faint = text => `<span class="text-xs ${MUTED}">${esc(text)}</span>`;
 
-/* ---------- Trạng thái (thông báo) ---------- */
+/* ---------- Thời gian ---------- */
+
+// Giá trị cho <input type="datetime-local"> theo giờ máy người dùng.
+function toLocalInput(date) {
+    const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return d.toISOString().slice(0, 16);
+}
+
+function setRecordTimeNow() {
+    $("recordTime").value = toLocalInput(new Date());
+}
+
+/* ---------- Thông báo ---------- */
 
 // Lưu hàm tạo thông báo để dịch lại ngay khi người dùng đổi ngôn ngữ.
 let statusBuilder = null;
@@ -39,13 +52,13 @@ function setStatus(builder, type = "info") {
 }
 
 function renderStatus() {
-    const el = $("status");
+    const box = $("status");
     if (!statusBuilder) {
-        el.classList.add("hidden");
+        box.classList.add("hidden");
         return;
     }
-    el.className = `mt-4 block rounded-lg border p-3 text-sm font-medium status-${statusType}`;
-    el.textContent = statusBuilder();
+    box.className = `mt-4 block rounded-lg border px-3.5 py-2.5 text-sm status-${statusType}`;
+    box.textContent = statusBuilder();
 }
 
 function hideStatus() {
@@ -53,19 +66,38 @@ function hideStatus() {
     renderStatus();
 }
 
+let toastTimer;
+function toast(message) {
+    $("toastText").textContent = message;
+    const box = $("toast");
+    box.classList.remove("opacity-0");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.add("opacity-0"), 3200);
+}
+
 /* ---------- Trang Chủ ---------- */
 
 function renderDashboard() {
     const { list, totalsByPrinter } = getAggregatedEmployees();
-    const grandTotal = totalsByPrinter.toshiba + totalsByPrinter.lanier + totalsByPrinter.ricoh;
+    const grandTotal = PRINTER_IDS.reduce((sum, id) => sum + totalsByPrinter[id], 0);
 
     $("stat-grand-total").textContent = formatNumber(grandTotal);
-    for (const pid of ["toshiba", "lanier", "ricoh"]) {
+
+    for (const pid of PRINTER_IDS) {
+        const meta = getPrinterMeta(pid);
         $(`stat-${pid}-total`).textContent = formatNumber(totalsByPrinter[pid]);
-        const data = readJSON(PRINTERS[pid].periodKey);
-        $(`stat-${pid}-date`).textContent = data?.updatedAt
-            ? t("stat.updated", { date: formatDateTime(data.updatedAt) })
+        $(`stat-${pid}-share`).textContent = grandTotal > 0
+            ? `${Math.round((totalsByPrinter[pid] / grandTotal) * 100)}%`
+            : "";
+        $(`stat-${pid}-date`).textContent = meta.latest
+            ? t("stat.entered", { date: formatDateTime(meta.latest.savedAt) })
             : t("stat.notSaved");
+        $(`stat-${pid}-gap`).textContent = !meta.latest
+            ? ""
+            : meta.gapMs === null ? t("stat.firstEntry") : t("stat.gap", { dur: formatDuration(meta.gapMs) });
+
+        const bar = document.querySelector(`[data-share="${pid}"]`);
+        if (bar) bar.style.width = grandTotal > 0 ? `${(totalsByPrinter[pid] / grandTotal) * 100}%` : "0%";
     }
 
     const keyword = ($("searchEmployee").value || "").trim().toLowerCase();
@@ -87,155 +119,414 @@ function renderDashboard() {
     if (filtered.length === 0) {
         tbody.innerHTML = `
             <tr class="hover:bg-transparent!">
-                <td colspan="8" class="px-4 py-12 text-center ${CELL.muted}">
-                    <div class="mb-2 text-3xl" aria-hidden="true">${list.length === 0 ? "🗂️" : "🔍"}</div>
-                    ${esc(list.length === 0 ? t("dash.empty") : t("dash.noMatch"))}
+                <td colspan="8" class="px-4 py-14 text-center text-sm ${MUTED}">
+                    <div class="mx-auto max-w-md">${esc(list.length === 0 ? t("dash.empty") : t("dash.noMatch"))}</div>
                 </td>
-            </tr>
-        `;
+            </tr>`;
         return;
     }
 
     const fmt = val => val > 0
-        ? `<span class="font-medium text-slate-800 dark:text-slate-100">${formatNumber(val)}</span>`
-        : `<span class="text-slate-400 dark:text-slate-600">0</span>`;
+        ? `<span class="text-slate-800 dark:text-slate-100">${formatNumber(val)}</span>`
+        : `<span class="text-slate-300 dark:text-slate-600">0</span>`;
 
     filtered.forEach((emp, idx) => {
         const tr = document.createElement("tr");
-
-        const totalBadge = emp.grandTotal > 0
-            ? `<span class="inline-block rounded-md bg-blue-100 px-2.5 py-0.5 font-bold text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">${formatNumber(emp.grandTotal)}</span>`
-            : `<span class="font-medium text-slate-400 dark:text-slate-600">0</span>`;
-
         tr.innerHTML = `
-            <td class="td ${CELL.muted}">${idx + 1}</td>
-            <td class="td font-bold text-slate-900 dark:text-white">${esc(emp.empId)}</td>
-            <td class="td font-medium text-slate-800 dark:text-slate-100">${emp.empName ? esc(emp.empName) : `${CELL.placeholder}${esc(t("cell.notInList"))}</span>`}</td>
-            <td class="td text-slate-600 dark:text-slate-300">${emp.deptName ? esc(emp.deptName) : `${CELL.placeholder}-</span>`}</td>
+            <td class="td ${MUTED}">${idx + 1}</td>
+            <td class="td font-medium text-slate-900 dark:text-white">${esc(emp.empId)}</td>
+            <td class="td text-slate-800 dark:text-slate-100">${emp.empName ? esc(emp.empName) : faint(t("cell.notInList"))}</td>
+            <td class="td text-slate-600 dark:text-slate-300">${emp.deptName ? esc(emp.deptName) : faint("-")}</td>
             <td class="td text-right tabular-nums">${fmt(emp.toshiba)}</td>
             <td class="td text-right tabular-nums">${fmt(emp.lanier)}</td>
             <td class="td text-right tabular-nums">${fmt(emp.ricoh)}</td>
-            <td class="td bg-blue-50/40 text-right tabular-nums dark:bg-blue-950/30">${totalBadge}</td>
-        `;
+            <td class="td text-right font-semibold tabular-nums text-slate-900 dark:text-white">${formatNumber(emp.grandTotal)}</td>`;
         tbody.appendChild(tr);
     });
 }
 
-/* ---------- Tab máy in ---------- */
+/* ---------- Trang máy in ---------- */
 
-function renderPreviewTable(rows) {
-    const tbody = $("previewBody");
+// Bảng luôn hiển thị: đang dán dữ liệu hợp lệ thì hiện bản xem trước, nếu không thì hiện lần nhập đã lưu.
+function currentRowsForTable(printerId) {
+    const raw = $("rawInput").value;
+    if (raw.trim()) {
+        const items = parseByPrinter(printerId, raw);
+        if (items.length) return { rows: calculatePrinterRows(printerId, items), isPreview: true, items };
+    }
+    const latest = getPrinterMeta(printerId).latest;
+    return latest
+        ? { rows: snapshotToRows(latest.rows), isPreview: false, savedAt: latest.savedAt, items: [] }
+        : { rows: [], isPreview: false, savedAt: null, items: [] };
+}
+
+function renderPrinterTable(printerId) {
+    const { rows, isPreview, savedAt } = currentRowsForTable(printerId);
+    const tbody = $("printerBody");
     tbody.innerHTML = "";
 
+    const chip = $("tableSource");
+    chip.textContent = isPreview
+        ? t("table.srcPreview")
+        : savedAt ? t("table.srcSaved", { date: formatDateTime(savedAt) }) : t("table.srcNone");
+
+    if (rows.length === 0) {
+        tbody.innerHTML = `
+            <tr class="hover:bg-transparent!">
+                <td colspan="7" class="px-4 py-14 text-center text-sm ${MUTED}">
+                    <div class="mx-auto max-w-md">${esc(t("table.empty"))}</div>
+                </td>
+            </tr>`;
+        return;
+    }
+
     for (const r of rows) {
+        const prev = r.prevTotal !== null ? formatNumber(r.prevTotal) : faint(t("cell.noBaseline"));
+        const diff = r.usedDiff > 0
+            ? `<span class="font-semibold text-emerald-700 dark:text-emerald-300">+${formatNumber(r.usedDiff)}</span>`
+            : `<span class="${MUTED}">${formatNumber(r.usedDiff)}</span>`;
+
         const tr = document.createElement("tr");
-
-        const prevDisplay = r.prevTotal !== null
-            ? formatNumber(r.prevTotal)
-            : `${CELL.placeholder}${esc(t("cell.noBaseline"))}</span>`;
-
-        const diffBadge = r.usedDiff > 0
-            ? `<span class="inline-block rounded-md bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">+${formatNumber(r.usedDiff)}</span>`
-            : `<span class="font-medium ${CELL.muted}">${formatNumber(r.usedDiff)}</span>`;
-
         tr.innerHTML = `
-            <td class="td ${CELL.muted}">${r.stt}</td>
-            <td class="td font-bold text-blue-700 dark:text-blue-300">${esc(r.empId)}</td>
-            <td class="td font-medium text-slate-900 dark:text-slate-100">${r.empName ? esc(r.empName) : `${CELL.placeholder}${esc(t("cell.notInList"))}</span>`}</td>
-            <td class="td text-slate-600 dark:text-slate-300">${r.deptName ? esc(r.deptName) : `${CELL.placeholder}-</span>`}</td>
-            <td class="td text-right font-bold tabular-nums text-slate-900 dark:text-white">${formatNumber(r.totalCounter)}</td>
-            <td class="td text-right tabular-nums">${prevDisplay}</td>
-            <td class="td text-right tabular-nums">${diffBadge}</td>
-        `;
+            <td class="td ${MUTED}">${r.stt}</td>
+            <td class="td font-medium text-slate-900 dark:text-white">${esc(r.empId)}</td>
+            <td class="td text-slate-800 dark:text-slate-100">${r.empName ? esc(r.empName) : faint(t("cell.notInList"))}</td>
+            <td class="td text-slate-600 dark:text-slate-300">${r.deptName ? esc(r.deptName) : faint("-")}</td>
+            <td class="td text-right font-medium tabular-nums text-slate-900 dark:text-white">${formatNumber(r.totalCounter)}</td>
+            <td class="td text-right tabular-nums">${prev}</td>
+            <td class="td text-right tabular-nums">${diff}</td>`;
         tbody.appendChild(tr);
     }
 }
 
-function parseAndPreview() {
+function renderPrinterMeta(printerId) {
+    const meta = getPrinterMeta(printerId);
+    $("metaLast").textContent = meta.latest ? formatDateTime(meta.latest.savedAt) : t("printer.never");
+    $("metaGap").textContent = !meta.latest
+        ? "-"
+        : meta.gapMs === null ? t("printer.firstEntry") : formatDuration(meta.gapMs);
+    $("metaCount").textContent = formatNumber(meta.count);
+
+    const tbody = $("historyBody");
+    tbody.innerHTML = "";
+    if (meta.count === 0) {
+        tbody.innerHTML = `<tr class="hover:bg-transparent!"><td colspan="4" class="px-4 py-8 text-center text-sm ${MUTED}">${esc(t("hist.empty"))}</td></tr>`;
+        return;
+    }
+
+    // Mới nhất lên đầu.
+    [...meta.history].reverse().forEach((snap, i, arr) => {
+        const older = arr[i + 1];
+        const gap = older ? formatDuration(Date.parse(snap.savedAt) - Date.parse(older.savedAt)) : t("hist.first");
+        const used = snap.rows.reduce((sum, r) => sum + r.usedDiff, 0);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="td text-slate-800 dark:text-slate-100">${esc(formatDateTime(snap.savedAt))}</td>
+            <td class="td text-slate-600 dark:text-slate-300">${esc(gap)}</td>
+            <td class="td text-right tabular-nums">${formatNumber(snap.rows.length)}</td>
+            <td class="td text-right tabular-nums">${formatNumber(used)}</td>`;
+        tbody.appendChild(tr);
+    });
+}
+
+function renderPrinterHeader(printerId) {
+    $("printerTitle").textContent = t(`printer.${printerId}.name`);
+    $("printerBadgeText").textContent = t(`printer.${printerId}.badge`);
+    $("printerBadgeDot").className = `dot dot-${printerId}`;
+    $("printerDesc").textContent = t(`printer.${printerId}.desc`);
+    $("printerFormatHint").textContent = t(`printer.${printerId}.hint`);
+    renderPrinterMeta(printerId);
+}
+
+// Phân tích dữ liệu đang dán và cập nhật bảng + thông báo.
+function refreshPreview() {
     if (currentTab === "dashboard") return;
+    const printerId = currentTab;
     const raw = $("rawInput").value;
-    draftInputs[currentTab] = raw;
+    draftInputs[printerId] = raw;
+    renderPrinterTable(printerId);
 
-    const items = parseByPrinter(currentTab, raw);
-    const previewArea = $("previewArea");
+    if (!raw.trim()) {
+        hideStatus();
+        return;
+    }
 
+    const items = parseByPrinter(printerId, raw);
     if (items.length === 0) {
-        previewArea.classList.add("hidden");
         setStatus(() => t("status.parseFail"), "error");
         return;
     }
 
-    renderPreviewTable(calculatePrinterRows(currentTab, items));
-    previewArea.classList.remove("hidden");
-
-    const printerId = currentTab;
     setStatus(() => {
-        const baseline = readJSON(PRINTERS[printerId].baselineKey);
-        const infoBase = baseline?.updatedAt
-            ? t("status.baselineOn", { date: formatDateTime(baseline.updatedAt) })
-            : t("status.baselineOff");
-        return `${t("status.recognized", { n: items.length })} ${infoBase}`;
+        const meta = getPrinterMeta(printerId);
+        const parts = [t("status.recognized", { n: items.length })];
+        if (meta.latest) {
+            parts.push(t("status.baselineOn", { date: formatDateTime(meta.latest.savedAt) }));
+            const at = Date.parse($("recordTime").value);
+            if (!Number.isNaN(at) && at > Date.parse(meta.latest.savedAt)) {
+                parts.push(t("status.ifSaved", { dur: formatDuration(at - Date.parse(meta.latest.savedAt)) }));
+            }
+        } else {
+            parts.push(t("status.baselineOff"));
+        }
+        return parts.join(" ");
     }, "info");
-}
-
-function renderPrinterHeader(printerId) {
-    const cfg = PRINTERS[printerId];
-    $("printerTitle").textContent = t(`printer.${printerId}.name`);
-
-    const badgeEl = $("printerBadge");
-    badgeEl.textContent = t(`printer.${printerId}.badge`);
-    badgeEl.className = `rounded-full px-2.5 py-0.5 text-xs font-semibold ${cfg.badgeClass}`;
-
-    $("printerDesc").textContent = t(`printer.${printerId}.desc`);
-    $("printerFormatHint").textContent = t(`printer.${printerId}.hint`);
-    renderLastSaved(printerId);
-}
-
-function renderLastSaved(printerId) {
-    const baseline = readJSON(PRINTERS[printerId].baselineKey);
-    $("printerLastSaved").textContent = baseline?.updatedAt
-        ? formatDateTime(baseline.updatedAt)
-        : t("printer.never");
 }
 
 function setupPrinterView(printerId) {
     renderPrinterHeader(printerId);
-
-    const inputEl = $("rawInput");
-    inputEl.value = draftInputs[printerId] || "";
+    $("rawInput").value = draftInputs[printerId] || "";
+    setRecordTimeNow();
     hideStatus();
-
-    if (inputEl.value.trim()) {
-        parseAndPreview();
-    } else {
-        $("previewArea").classList.add("hidden");
-    }
+    refreshPreview();
 }
 
 function switchTab(tabId) {
-    if (currentTab !== "dashboard") {
-        draftInputs[currentTab] = $("rawInput").value;
-    }
-
+    if (currentTab !== "dashboard") draftInputs[currentTab] = $("rawInput").value;
     currentTab = tabId;
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.setAttribute("aria-selected", String(btn.dataset.tab === tabId));
     });
 
-    const dashboardView = $("view-dashboard");
-    const printerView = $("view-printer");
+    const isDash = tabId === "dashboard";
+    $("view-dashboard").classList.toggle("hidden", !isDash);
+    $("view-printer").classList.toggle("hidden", isDash);
 
-    if (tabId === "dashboard") {
-        dashboardView.classList.remove("hidden");
-        printerView.classList.add("hidden");
+    if (isDash) {
         renderDashboard();
     } else {
-        dashboardView.classList.add("hidden");
-        printerView.classList.remove("hidden");
-        printerView.setAttribute("aria-labelledby", `tab-${tabId}`);
+        $("view-printer").setAttribute("aria-labelledby", `tab-${tabId}`);
         setupPrinterView(tabId);
     }
+}
+
+function saveEntry() {
+    if (currentTab === "dashboard") return;
+    const printerId = currentTab;
+    const items = parseByPrinter(printerId, $("rawInput").value);
+    if (items.length === 0) {
+        setStatus(() => t("status.saveEmpty"), "error");
+        return;
+    }
+
+    const when = new Date($("recordTime").value);
+    if (Number.isNaN(when.getTime())) {
+        setStatus(() => t("status.saveInvalidTime"), "error");
+        return;
+    }
+
+    const rows = calculatePrinterRows(printerId, items);
+    const result = savePrinterCycle(printerId, rows, when.toISOString());
+
+    if (!result.ok) {
+        const reasons = {
+            older: () => t("status.saveOlder", { date: formatDateTime(result.lastAt) }),
+            invalid: () => t("status.saveInvalidTime"),
+            storage: () => t("status.storageFail")
+        };
+        setStatus(reasons[result.reason], "error");
+        return;
+    }
+
+    // Đã lưu: xóa ô dán để bảng hiển thị chính dữ liệu đã lưu.
+    $("rawInput").value = "";
+    draftInputs[printerId] = "";
+    renderPrinterHeader(printerId);
+    renderPrinterTable(printerId);
+    setRecordTimeNow();
+
+    setStatus(() => result.previousAt
+        ? t("status.saved", {
+            n: rows.length,
+            date: formatDateTime(result.savedAt),
+            dur: formatDuration(Date.parse(result.savedAt) - Date.parse(result.previousAt))
+        })
+        : t("status.savedFirst", { n: rows.length, date: formatDateTime(result.savedAt) }),
+    "success");
+}
+
+function exportCurrentPrinter() {
+    if (currentTab === "dashboard") return;
+    const printerId = currentTab;
+    const { rows, isPreview, savedAt } = currentRowsForTable(printerId);
+    if (rows.length === 0) {
+        setStatus(() => t("pdf.noData"), "error");
+        return;
+    }
+    const meta = getPrinterMeta(printerId);
+    exportPrinterPdf(printerId, rows, { isPreview, savedAt, gapMs: isPreview ? null : meta.gapMs });
+}
+
+function clearCurrentPrinter() {
+    if (currentTab === "dashboard") return;
+    const printerId = currentTab;
+    const name = t(`printer.${printerId}.name`);
+    if (!confirm(t("status.clearConfirm", { name }))) return;
+
+    clearPrinterData(printerId);
+    renderPrinterHeader(printerId);
+    refreshPreview();
+    setStatus(() => t("status.cleared", { name: t(`printer.${printerId}.name`) }), "info");
+}
+
+/* ---------- Sao lưu & nhập dữ liệu (Trang Chủ) ---------- */
+
+function downloadBackup() {
+    const { data, total } = buildBackup();
+    if (total === 0) {
+        toast(t("backup.nothing"));
+        return;
+    }
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `counter-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(t("backup.done"));
+}
+
+let parsedBackup = null;
+
+function showImportError(key) {
+    const box = $("importError");
+    box.dataset.key = key;
+    box.textContent = t(key);
+    box.classList.remove("hidden");
+}
+
+function resetImportDialog() {
+    parsedBackup = null;
+    $("importFile").value = "";
+    $("importError").classList.add("hidden");
+    $("importError").dataset.key = "";
+    $("importChoices").classList.add("hidden");
+    $("importList").innerHTML = "";
+    $("importConfirm").disabled = true;
+}
+
+function renderImportChoices() {
+    if (!parsedBackup) return;
+    $("importFileInfo").textContent = parsedBackup.exportedAt
+        ? t("import.fileInfo", { date: formatDateTime(parsedBackup.exportedAt) })
+        : "";
+
+    const list = $("importList");
+    const previous = {};
+    list.querySelectorAll("li").forEach(li => {
+        previous[li.dataset.printer] = {
+            checked: li.querySelector("input[type=checkbox]").checked,
+            value: li.querySelector("select").value
+        };
+    });
+    list.innerHTML = "";
+
+    for (const id of PRINTER_IDS) {
+        const snaps = parsedBackup.printers[id];
+        if (!snaps) continue;
+
+        const li = document.createElement("li");
+        li.dataset.printer = id;
+        li.className = "flex flex-col gap-2 p-3.5";
+
+        const options = [...snaps].reverse().map((s, i) => {
+            const label = t("import.option", { date: formatDateTime(s.savedAt), n: formatNumber(s.rows.length) })
+                + (i === 0 ? ` - ${t("import.latest")}` : "");
+            return `<option value="${esc(s.savedAt)}">${esc(label)}</option>`;
+        }).join("");
+
+        li.innerHTML = `
+            <label class="flex min-w-0 cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                <input type="checkbox" class="size-4 shrink-0 accent-cyan-700" checked>
+                <span class="dot dot-${id}" aria-hidden="true"></span>
+                <span>${esc(t(`nav.${id}`))}</span>
+            </label>
+            <select class="field h-9 w-full" aria-label="${esc(t("import.pointLabel"))}">${options}</select>`;
+
+        const prev = previous[id];
+        if (prev) {
+            li.querySelector("input").checked = prev.checked;
+            li.querySelector("select").value = prev.value;
+        }
+        list.appendChild(li);
+    }
+
+    $("importChoices").classList.remove("hidden");
+    $("importConfirm").disabled = false;
+}
+
+async function onImportFileChosen() {
+    const file = $("importFile").files[0];
+    $("importError").classList.add("hidden");
+    $("importChoices").classList.add("hidden");
+    $("importConfirm").disabled = true;
+    parsedBackup = null;
+    if (!file) return;
+
+    if (file.size > MAX_BACKUP_BYTES) {
+        showImportError("import.errTooBig");
+        return;
+    }
+
+    let content;
+    try {
+        content = await file.text();
+    } catch {
+        showImportError("import.errRead");
+        return;
+    }
+
+    const result = parseBackup(content);
+    if (!result.ok) {
+        showImportError(result.error);
+        return;
+    }
+    parsedBackup = result;
+    renderImportChoices();
+}
+
+function confirmImport() {
+    if (!parsedBackup) return;
+
+    const selection = {};
+    $("importList").querySelectorAll("li").forEach(li => {
+        if (li.querySelector("input[type=checkbox]").checked) {
+            selection[li.dataset.printer] = li.querySelector("select").value;
+        }
+    });
+    if (Object.keys(selection).length === 0) {
+        showImportError("import.noneSelected");
+        return;
+    }
+
+    const imported = applyImport(parsedBackup, selection);
+    if (imported < 0) {
+        showImportError("import.errStorage");
+        return;
+    }
+
+    $("importDialog").close();
+    resetImportDialog();
+    renderDashboard();
+    toast(t("import.done", { n: imported }));
+}
+
+function exportDashboard() {
+    const { list, totalsByPrinter } = getAggregatedEmployees();
+    if (list.length === 0) {
+        toast(t("pdf.noData"));
+        return;
+    }
+    const meta = {};
+    for (const id of PRINTER_IDS) {
+        const m = getPrinterMeta(id);
+        meta[id] = m.latest ? { savedAt: m.latest.savedAt, gapMs: m.gapMs } : null;
+    }
+    exportDashboardPdf(list, totalsByPrinter, meta);
 }
 
 /* ---------- Ngôn ngữ & giao diện ---------- */
@@ -254,12 +545,14 @@ function refreshDynamicText() {
 
     if (currentTab !== "dashboard") {
         renderPrinterHeader(currentTab);
-        if (!$("previewArea").classList.contains("hidden")) {
-            const items = parseByPrinter(currentTab, $("rawInput").value);
-            if (items.length) renderPreviewTable(calculatePrinterRows(currentTab, items));
-        }
+        renderPrinterTable(currentTab);
         renderStatus();
     }
+
+    // Hộp thoại nhập: dịch lại lỗi và danh sách lựa chọn đang mở.
+    const err = $("importError");
+    if (err.dataset.key) err.textContent = t(err.dataset.key);
+    renderImportChoices();
 }
 
 /* ---------- Sự kiện ---------- */
@@ -290,55 +583,28 @@ function bindEvents() {
     onLangChange(refreshDynamicText);
 
     $("searchEmployee").addEventListener("input", renderDashboard);
-    $("exportDashboardBtn").addEventListener("click", () => {
-        const { list } = getAggregatedEmployees();
-        if (list.length === 0) {
-            alert(t("dash.exportEmpty"));
-            return;
-        }
-        exportDashboardExcel(list);
-    });
+    $("exportDashboardBtn").addEventListener("click", exportDashboard);
+    $("backupBtn").addEventListener("click", downloadBackup);
 
-    $("previewBtn").addEventListener("click", parseAndPreview);
-
-    $("saveCycleBtn").addEventListener("click", () => {
-        if (currentTab === "dashboard") return;
-        const items = parseByPrinter(currentTab, $("rawInput").value);
-        if (items.length === 0) {
-            setStatus(() => t("status.saveEmpty"), "error");
-            return;
-        }
-        const rows = calculatePrinterRows(currentTab, items);
-        savePrinterCycle(currentTab, items, rows);
-        renderLastSaved(currentTab);
-        parseAndPreview();
-        setStatus(() => t("status.saved", { n: items.length }), "success");
+    $("importBtn").addEventListener("click", () => {
+        resetImportDialog();
+        $("importDialog").showModal();
     });
+    $("importFile").addEventListener("change", onImportFileChosen);
+    $("importCancel").addEventListener("click", () => $("importDialog").close());
+    $("importConfirm").addEventListener("click", confirmImport);
+    $("importDialog").addEventListener("close", resetImportDialog);
 
-    $("exportPrinterBtn").addEventListener("click", () => {
-        if (currentTab === "dashboard") return;
-        const items = parseByPrinter(currentTab, $("rawInput").value);
-        if (items.length === 0) {
-            setStatus(() => t("status.exportEmpty"), "error");
-            return;
-        }
-        exportPrinterExcel(currentTab, calculatePrinterRows(currentTab, items));
+    $("rawInput").addEventListener("input", refreshPreview);
+    $("rawInput").addEventListener("paste", () => setTimeout(refreshPreview, 50));
+    $("recordTime").addEventListener("input", refreshPreview);
+    $("nowBtn").addEventListener("click", () => {
+        setRecordTimeNow();
+        refreshPreview();
     });
-
-    $("clearBaselineBtn").addEventListener("click", () => {
-        if (currentTab === "dashboard") return;
-        const printerId = currentTab;
-        clearPrinterData(printerId);
-        renderLastSaved(printerId);
-        if ($("rawInput").value.trim()) {
-            parseAndPreview();
-        }
-        setStatus(() => t("status.cleared", { name: t(`printer.${printerId}.name`) }), "info");
-    });
-
-    $("rawInput").addEventListener("paste", () => {
-        setTimeout(parseAndPreview, 50);
-    });
+    $("saveCycleBtn").addEventListener("click", saveEntry);
+    $("exportPrinterBtn").addEventListener("click", exportCurrentPrinter);
+    $("clearBaselineBtn").addEventListener("click", clearCurrentPrinter);
 }
 
 initTheme();
