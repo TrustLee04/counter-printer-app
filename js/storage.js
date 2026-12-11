@@ -1,4 +1,4 @@
-import { PRINTERS } from "./parsers.js";
+import { PRINTERS, COUNTER_LAYOUT } from "./parsers.js";
 import { getEmployeeInfo } from "../data/employees.js";
 
 export const PRINTER_IDS = ["toshiba", "lanier", "ricoh"];
@@ -35,6 +35,7 @@ const count = v => {
     const n = Number(v);
     return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
 };
+const countOrNull = v => (v === null || v === undefined ? null : count(v));
 
 export function sanitizeSnapshot(s) {
     if (!s || typeof s !== "object") return null;
@@ -48,8 +49,11 @@ export function sanitizeSnapshot(s) {
             empId: text(r.empId, 40).toUpperCase(),
             rawName: text(r.rawName, 200),
             userCode: text(r.userCode, 100),
+            printCounter: countOrNull(r.printCounter),
+            scanCounter: countOrNull(r.scanCounter),
+            layout: count(r.layout),
             totalCounter: count(r.totalCounter),
-            prevTotal: r.prevTotal === null || r.prevTotal === undefined ? null : count(r.prevTotal),
+            prevTotal: countOrNull(r.prevTotal),
             usedDiff: count(r.usedDiff)
         }));
 
@@ -98,6 +102,9 @@ function syncCurrent(printerId, history) {
         records[`${r.userCode}__${r.rawName}`] = {
             userCode: r.userCode,
             rawName: r.rawName,
+            print: r.printCounter ?? null,
+            scan: r.scanCounter ?? null,
+            layout: r.layout ?? 0,
             total: r.totalCounter,
             savedAt: last.savedAt
         };
@@ -132,13 +139,25 @@ export function calculatePrinterRows(printerId, items) {
     const baseline = readJSON(cfg.baselineKey);
     const prevRecords = baseline?.records || {};
 
+    // Counter bị reset về 0 thì tính từ đầu thay vì ra số âm.
+    const delta = (cur, prev) => (cur >= prev ? cur - prev : cur);
+
     return items.map((item, idx) => {
         const key = `${item.userCode}__${item.rawName}`;
         const prev = prevRecords[key];
-        const prevTotal = prev !== undefined ? prev.total : null;
-        const usedDiff = prevTotal !== null
-            ? (item.totalCounter >= prevTotal ? item.totalCounter - prevTotal : item.totalCounter)
-            : 0;
+
+        let prevTotal = null;
+        let usedDiff = 0;
+        if (prev) {
+            // Mốc cũ chưa có scan (phiên bản trước chỉ lưu tổng = print) hoặc có scan nhưng lấy sai cột
+            // (layout thấp hơn minLayout): phần print vẫn dùng được, còn scan chưa có mốc nên lấy chính
+            // số scan hiện tại làm mốc, tránh tính nhầm toàn bộ scan thành "dùng thêm".
+            const noScanBase = prev.scan === null || prev.scan === undefined || (prev.layout ?? 0) < cfg.minLayout;
+            const prevPrint = prev.print ?? prev.total;
+            const prevScan = noScanBase ? item.scanCounter : prev.scan;
+            prevTotal = prevPrint + prevScan;
+            usedDiff = delta(item.printCounter, prevPrint) + delta(item.scanCounter, prevScan);
+        }
 
         const empInfo = getEmployeeInfo(item.empId);
 
@@ -149,6 +168,9 @@ export function calculatePrinterRows(printerId, items) {
             deptName: empInfo.dept,
             rawName: item.rawName,
             userCode: item.userCode,
+            printCounter: item.printCounter,
+            scanCounter: item.scanCounter,
+            layout: COUNTER_LAYOUT,
             totalCounter: item.totalCounter,
             prevTotal,
             usedDiff
@@ -175,6 +197,9 @@ export function snapshotToRows(rows) {
             deptName: info.dept,
             rawName: r.rawName,
             userCode: r.userCode,
+            printCounter: r.printCounter,
+            scanCounter: r.scanCounter,
+            layout: r.layout,
             totalCounter: r.totalCounter,
             prevTotal: r.prevTotal,
             usedDiff: r.usedDiff
