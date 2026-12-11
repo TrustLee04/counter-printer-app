@@ -1,25 +1,44 @@
 // Tên, nhãn, mô tả, gợi ý cột nằm trong js/i18n.js (khóa printer.<id>.name|badge|desc|hint).
+//
+// Total Counter = print + scan. Vị trí cột tính từ 0, theo bảng thật copy từ máy in:
+//   Toshiba:       Number | Department Name | Dept Code | Total Printing | Total Scanning | Fax Tx | Fax Rx
+//   Ricoh/Lanier:  User | Name | Total Prints [B&W] | Copier x3 | Printer x3 | Scanner B&W | Scanner Full Color | Fax x2
+//                  (Total Prints đã bằng Copier B&W + Printer B&W nên không cộng thêm; Fax không tính)
+//
+// COUNTER_LAYOUT tăng lên khi cách lấy cột thay đổi. minLayout: các mốc lưu từ bản có layout thấp hơn
+// bị coi là sai phần scan nên scan được tính lại từ lần nhập kế tiếp.
+export const COUNTER_LAYOUT = 2;
+
 export const PRINTERS = {
     toshiba: {
         id: "toshiba",
         badgeClass: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200",
         baselineKey: "counter_baseline_toshiba_v2",
         periodKey: "counter_period_usage_toshiba_v2",
-        parserType: "toshiba"
+        parserType: "toshiba",
+        printCol: 3,
+        scanCols: [4],
+        minLayout: 0
     },
     lanier: {
         id: "lanier",
         badgeClass: "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100",
         baselineKey: "counter_baseline_lanier_v2",
         periodKey: "counter_period_usage_lanier_v2",
-        parserType: "ricoh_lanier"
+        parserType: "ricoh_lanier",
+        printCol: 2,
+        scanCols: [9, 10],
+        minLayout: 2
     },
     ricoh: {
         id: "ricoh",
         badgeClass: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
         baselineKey: "counter_baseline_ricoh_v2",
         periodKey: "counter_period_usage_ricoh_v2",
-        parserType: "ricoh_lanier"
+        parserType: "ricoh_lanier",
+        printCol: 2,
+        scanCols: [9, 10],
+        minLayout: 2
     }
 };
 
@@ -43,12 +62,24 @@ export function normalizeEmpId(rawName, fallbackCode) {
     return cleanName ? cleanName.toUpperCase() : cleanCode.toUpperCase();
 }
 
+function readCounters(cols, cfg) {
+    const printCounter = parseNum(cols[cfg.printCol]);
+    const scanCounter = cfg.scanCols.reduce((sum, i) => sum + parseNum(cols[i]), 0);
+    return {
+        printCounter,
+        scanCounter,
+        totalCounter: printCounter + scanCounter,
+        // Bảng dán thiếu cột scan: để app cảnh báo thay vì âm thầm tính scan = 0.
+        scanMissing: cols.length <= Math.max(...cfg.scanCols)
+    };
+}
+
 function splitRow(line) {
     const cols = line.includes("\t") ? line.split("\t") : line.split(/\s{2,}/);
     return cols.map(c => c.trim());
 }
 
-function parseToshiba(text) {
+function parseToshiba(text, cfg) {
     const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const items = [];
 
@@ -59,20 +90,19 @@ function parseToshiba(text) {
 
         const deptName = cols[1];
         const deptCode = cols[2];
-        const totalCounter = parseNum(cols[3]);
         if (!deptName || !deptCode) continue;
 
         items.push({
             empId: normalizeEmpId(deptName, deptCode),
             rawName: deptName,
             userCode: deptCode,
-            totalCounter
+            ...readCounters(cols, cfg)
         });
     }
     return items;
 }
 
-function parseRicohLanier(text) {
+function parseRicohLanier(text, cfg) {
     const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const items = [];
 
@@ -84,14 +114,13 @@ function parseRicohLanier(text) {
 
         const userCode = cols[0];
         const rawName = cols[1];
-        const totalCounter = parseNum(cols[2]);
         if (!userCode && !rawName) continue;
 
         items.push({
             empId: normalizeEmpId(rawName, userCode),
             rawName: rawName || userCode,
             userCode,
-            totalCounter
+            ...readCounters(cols, cfg)
         });
     }
     return items;
@@ -100,5 +129,5 @@ function parseRicohLanier(text) {
 export function parseByPrinter(printerId, text) {
     const cfg = PRINTERS[printerId];
     if (!cfg) return [];
-    return cfg.parserType === "toshiba" ? parseToshiba(text) : parseRicohLanier(text);
+    return cfg.parserType === "toshiba" ? parseToshiba(text, cfg) : parseRicohLanier(text, cfg);
 }
