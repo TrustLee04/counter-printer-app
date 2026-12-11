@@ -258,6 +258,9 @@ function refreshPreview() {
         return;
     }
 
+    // Bảng dán không có cột scan: Total chỉ gồm print, cần báo để người dùng kiểm tra lại.
+    const noScan = items.every(i => i.scanMissing);
+
     setStatus(() => {
         const meta = getPrinterMeta(printerId);
         const parts = [t("status.recognized", { n: items.length })];
@@ -270,8 +273,9 @@ function refreshPreview() {
         } else {
             parts.push(t("status.baselineOff"));
         }
+        if (noScan) parts.push(t("status.noScan"));
         return parts.join(" ");
-    }, "info");
+    }, noScan ? "warn" : "info");
 }
 
 function setupPrinterView(printerId) {
