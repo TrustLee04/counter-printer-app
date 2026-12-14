@@ -3,7 +3,6 @@ import {
     PRINTER_IDS,
     calculatePrinterRows,
     snapshotToRows,
-    sortByEmpId,
     savePrinterCycle,
     clearPrinterData,
     getPrinterMeta,
@@ -13,6 +12,7 @@ import { exportPrinterPdf, exportDashboardPdf } from "./exporter.js";
 import { buildBackup, parseBackup, applyImport, MAX_BACKUP_BYTES } from "./backup.js";
 import { t, setLang, applyI18n, onLangChange, formatNumber, formatDateTime, formatDuration } from "./i18n.js";
 import { initTheme, toggleTheme, getTheme } from "./theme.js";
+import { sortRows, bindSort } from "./tablesort.js";
 
 let currentTab = "dashboard";
 const draftInputs = { toshiba: "", lanier: "", ricoh: "" };
@@ -26,6 +26,30 @@ function esc(value) {
 }
 
 const MUTED = "text-slate-500 dark:text-slate-400";
+
+/* ---------- Sắp xếp theo cột ---------- */
+
+const text = get => ({ type: "text", get });
+const num = get => ({ type: "num", get });
+
+const DASH_COLS = {
+    empId: text(r => r.empId), empName: text(r => r.empName), deptName: text(r => r.deptName),
+    toshiba: num(r => r.toshiba), lanier: num(r => r.lanier), ricoh: num(r => r.ricoh), grandTotal: num(r => r.grandTotal)
+};
+const PRINTER_COLS = {
+    empId: text(r => r.empId), empName: text(r => r.empName), deptName: text(r => r.deptName),
+    totalCounter: num(r => r.totalCounter), prevTotal: num(r => r.prevTotal), usedDiff: num(r => r.usedDiff)
+};
+const HIST_COLS = {
+    time: num(r => Date.parse(r.savedAt)), gap: num(r => r.gapMs), rows: num(r => r.rowCount), used: num(r => r.used)
+};
+
+// Mặc định: nhân viên tăng dần theo mã; lịch sử mới nhất lên đầu. Ba trang máy in dùng chung một kiểu sắp xếp.
+const dashSort = { key: "empId", dir: "asc" };
+const printerSort = { key: "empId", dir: "asc" };
+const histSort = { key: "time", dir: "desc" };
+
+const sortPrinterRows = rows => sortRows(rows, printerSort, PRINTER_COLS).map((r, i) => ({ ...r, stt: i + 1 }));
 const faint = text => `<span class="text-xs ${MUTED}">${esc(text)}</span>`;
 
 /* ---------- Thời gian ---------- */
@@ -131,7 +155,7 @@ function renderDashboard() {
         ? `<span class="text-slate-800 dark:text-slate-100">${formatNumber(val)}</span>`
         : `<span class="text-slate-300 dark:text-slate-600">0</span>`;
 
-    filtered.forEach((emp, idx) => {
+    sortRows(filtered, dashSort, DASH_COLS).forEach((emp, idx) => {
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td class="td ${MUTED}">${idx + 1}</td>
@@ -153,11 +177,11 @@ function currentRowsForTable(printerId) {
     const raw = $("rawInput").value;
     if (raw.trim()) {
         const items = parseByPrinter(printerId, raw);
-        if (items.length) return { rows: sortByEmpId(calculatePrinterRows(printerId, items)), isPreview: true, items };
+        if (items.length) return { rows: sortPrinterRows(calculatePrinterRows(printerId, items)), isPreview: true, items };
     }
     const latest = getPrinterMeta(printerId).latest;
     return latest
-        ? { rows: sortByEmpId(snapshotToRows(latest.rows)), isPreview: false, savedAt: latest.savedAt, items: [] }
+        ? { rows: sortPrinterRows(snapshotToRows(latest.rows)), isPreview: false, savedAt: latest.savedAt, items: [] }
         : { rows: [], isPreview: false, savedAt: null, items: [] };
 }
 
@@ -215,19 +239,22 @@ function renderPrinterMeta(printerId) {
         return;
     }
 
-    // Mới nhất lên đầu.
-    [...meta.history].reverse().forEach((snap, i, arr) => {
-        const older = arr[i + 1];
-        const gap = older ? formatDuration(Date.parse(snap.savedAt) - Date.parse(older.savedAt)) : t("hist.first");
-        const used = snap.rows.reduce((sum, r) => sum + r.usedDiff, 0);
+    const entries = meta.history.map((snap, i) => ({
+        savedAt: snap.savedAt,
+        gapMs: i > 0 ? Date.parse(snap.savedAt) - Date.parse(meta.history[i - 1].savedAt) : null,
+        rowCount: snap.rows.length,
+        used: snap.rows.reduce((sum, r) => sum + r.usedDiff, 0)
+    }));
+
+    for (const e of sortRows(entries, histSort, HIST_COLS, "time")) {
         const tr = document.createElement("tr");
         tr.innerHTML = `
-            <td class="td text-slate-800 dark:text-slate-100">${esc(formatDateTime(snap.savedAt))}</td>
-            <td class="td text-slate-600 dark:text-slate-300">${esc(gap)}</td>
-            <td class="td text-right tabular-nums">${formatNumber(snap.rows.length)}</td>
-            <td class="td text-right tabular-nums">${formatNumber(used)}</td>`;
+            <td class="td text-slate-800 dark:text-slate-100">${esc(formatDateTime(e.savedAt))}</td>
+            <td class="td text-slate-600 dark:text-slate-300">${esc(e.gapMs === null ? t("hist.first") : formatDuration(e.gapMs))}</td>
+            <td class="td text-right tabular-nums">${formatNumber(e.rowCount)}</td>
+            <td class="td text-right tabular-nums">${formatNumber(e.used)}</td>`;
         tbody.appendChild(tr);
-    });
+    }
 }
 
 function renderPrinterHeader(printerId) {
@@ -531,7 +558,7 @@ function exportDashboard() {
         const m = getPrinterMeta(id);
         meta[id] = m.latest ? { savedAt: m.latest.savedAt, gapMs: m.gapMs } : null;
     }
-    exportDashboardPdf(list, totalsByPrinter, meta);
+    exportDashboardPdf(sortRows(list, dashSort, DASH_COLS), totalsByPrinter, meta);
 }
 
 /* ---------- Ngôn ngữ & giao diện ---------- */
@@ -563,6 +590,10 @@ function refreshDynamicText() {
 /* ---------- Sự kiện ---------- */
 
 function bindEvents() {
+    bindSort($("dashboardBody").closest("table"), dashSort, DASH_COLS, renderDashboard);
+    bindSort($("printerBody").closest("table"), printerSort, PRINTER_COLS, () => renderPrinterTable(currentTab));
+    bindSort($("historyBody").closest("table"), histSort, HIST_COLS, () => renderPrinterMeta(currentTab));
+
     document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
